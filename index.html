@@ -105,6 +105,8 @@ td.num{direction:ltr;text-align:left}
   padding:14px 28px;font-size:1.05rem;border-radius:999px;box-shadow:0 8px 24px rgba(228,87,15,.35);z-index:20}
 
 /* modal */
+.cloud{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:8px 14px;border-radius:12px;font-size:.92rem;background:#e9f5ec;border:1px solid #b9dcc3}
+.cloud[hidden]{display:none}.cloud.warn,.cloud.login{background:#fff3cd;border-color:#ecd58a}.cloud.busy{background:#eef3fb;border-color:#c5d5ee}.cloud-b{display:flex;gap:8px}
 .modal{position:fixed;inset:0;background:rgba(20,10,4,.55);display:none;align-items:flex-end;justify-content:center;z-index:50}
 .modal.open{display:flex}
 .sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow-y:auto;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px))}
@@ -291,6 +293,7 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
     </div>
   </header>
 
+  <div id="cloudBar" class="cloud no-print" role="status" hidden></div>
   <div class="print-only" id="printHead"></div>
 
   <div class="tabs" role="tablist">
@@ -334,6 +337,17 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
     <div class="field"><input id="keyIn" class="ltr" autocomplete="off" aria-label="مفتاح Gemini"></div>
     <div class="sheet-actions"><button class="btn" type="button" id="keySave">حفظ المفتاح</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
   </div>
+</div>
+
+<div class="modal" id="authModal" aria-hidden="true">
+  <form class="sheet" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle" novalidate>
+    <h2 id="authTitle"></h2><p class="hint" style="margin-top:0" id="authHint"></p>
+    <div class="field" id="authEmailRow"><label for="authEmail">البريد الإلكتروني</label><input id="authEmail" class="ltr" type="email" autocomplete="username"></div>
+    <div class="field"><label for="authPass">كلمة السر</label><input id="authPass" class="ltr" type="password"></div>
+    <p class="status" id="authStatus" role="status"></p>
+    <div class="sheet-actions"><button class="btn" type="submit" id="authGo">دخول</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
+    <button class="btn ghost small" type="button" id="authForgot" style="margin-top:10px">نسيت كلمة السر</button>
+  </form>
 </div>
 
 <div class="modal" id="matModal" aria-hidden="true">
@@ -417,7 +431,7 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
 <div class="modal" id="syncModal" aria-hidden="true">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
     <h2 id="syncTitle">نقل الفواتير بين الأجهزة</h2>
-    <p class="hint" style="margin-top:0">الفواتير محفوظة في كل جهاز لوحده. لنقلها من الجوال للابتوب (أو العكس):</p>
+    <p class="hint" style="margin-top:0">إذا سجّلت الدخول فالفواتير تنتقل وحدها ولا تحتاج هذا. استخدمه لحفظ نسخة احتياطية، أو للنقل بدون حساب:</p>
     <ol class="steps">
       <li>في <b>الجهاز اللي فيه الفواتير</b>: اضغط <b>حفظ نسخة</b>، فينزل ملف.</li>
       <li>أرسل الملف للجهاز الثاني (واتساب، إيميل، أو كيبل).</li>
@@ -429,7 +443,7 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
       <input type="file" id="restoreFile" accept=".json,application/json" hidden>
     </div>
     <p class="status" id="syncStatus" role="status"></p>
-    <p class="hint">الاسترجاع <b>ما يحذف</b> شيء: يضيف الفواتير الناقصة، والفاتورة الموجودة بالجهازين تتحدّث بنسخة الملف.</p>
+    <p class="hint">الاسترجاع <b>ما يحذف</b> شيء: يضيف الفواتير الناقصة، والفاتورة الموجودة بالجهازين يبقى تعديلها الأحدث.</p>
     <div class="sheet-actions"><button class="btn ghost" type="button" data-close>إغلاق</button></div>
   </div>
 </div>
@@ -501,8 +515,12 @@ function normPay(p){p=String(p||'');if(/كاش|نقد|cash/i.test(p))return 'ك�
 function openDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open('tanourko-purchases',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
 function st(mode){return db.transaction('p',mode).objectStore('p')}
 function dbAll(){return new Promise((res,rej)=>{const q=st('readonly').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error)})}
-function dbPut(o){if(!db)return Promise.resolve();return new Promise((res,rej)=>{const q=st('readwrite').put(o);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}
-function dbDel(id){if(!db)return Promise.resolve();return new Promise((res,rej)=>{const q=st('readwrite').delete(id);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}
+// rawPut stores as is; dbPut also marks the invoice as edited so that it is copied online.
+function dbPut(o){o.mt=Math.max(Date.now(),(o.mt||0)+1);return rawPut(o).then(()=>{cloudSoon()})}
+function rawPut(o){if(!db)return Promise.resolve();return new Promise((res,rej)=>{const q=st('readwrite').put(o);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}
+async function dbDel(id){const x=[...list,...sales].find(s=>s.id===id);if(!x||!(auth||x.sy))return rawDel(id);
+  const g={id,gone:true,mt:Math.max(Date.now(),(x.mt||0)+1),up:x.up||[]};gone.push(g);await rawPut(g);cloudSoon()}
+function rawDel(id){if(!db)return Promise.resolve();return new Promise((res,rej)=>{const q=st('readwrite').delete(id);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}
 
 /* ---------- summaries ---------- */
 function summarize(arr){const s={total:0,n:arr.length,pending:0,pay:{}};PAYS.forEach(p=>s.pay[p]=0);arr.forEach(x=>{s.total+=+x.total||0;s.pay[x.pay]=(s.pay[x.pay]||0)+(+x.total||0);if(!x.foodics)s.pending++});return s}
@@ -692,7 +710,7 @@ $('#items').addEventListener('click',e=>{const b=e.target.closest('.irm');if(b){
 $('#items').addEventListener('input',itemsSum);$('#fTotal').addEventListener('input',itemsSum);
 
 /* ---------- images ---------- */
-function drawThumbs(){$('#fThumbs').innerHTML=formImgs.map((src,i)=>`<div class="thumb"><img src="${src}" alt="صورة ${i+1}"><button type="button" data-rm="${i}" aria-label="حذف الصورة">✕</button></div>`).join('')}
+function drawThumbs(){$('#fThumbs').innerHTML=formImgs.map((src,i)=>`<div class="thumb">${src.startsWith('cloud:')?'<span class="hint">⏳</span>':`<img src="${src}" alt="صورة ${i+1}">`}<button type="button" data-rm="${i}" aria-label="حذف الصورة">✕</button></div>`).join('')}
 $('#fThumbs').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){formImgs.splice(+b.dataset.rm,1);drawThumbs()}});
 function compress(file,max0,q0){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const max=max0||1600;let w=img.width,h=img.height;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res(cv.toDataURL('image/jpeg',q0||0.78))};img.onerror=()=>rej({code:'image_rejected',detail:'صيغة الصورة '+(file.type||'غير معروفة')});img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
 $('#fImages').addEventListener('change',async e=>{const fs=Array.from(e.target.files||[]);e.target.value='';for(const f of fs){try{formImgs.push(await compress(f))}catch(err){toast('تعذّر قراءة إحدى الصور')}}drawThumbs()});
@@ -708,7 +726,9 @@ function openForm(id){
   const p=$$('input[name="fPay"]').find(r=>r.value===(x?x.pay:'كاش'))||$('#pCash');p.checked=true;
   vatTouched=!!(x&&x.vatMode);($(`input[name="fVat"][value="${x&&x.vatMode||'pre'}"]`)).checked=true;
   $('#items').innerHTML=(x&&x.items||[]).map(itemRow).join('');itemsSum();
-  formImgs=x?[...(x.images||[])]:[];drawThumbs();setAutoStatus(AUTO_HINT);
+  formImgs=x?[...(x.images||[])]:[];drawThumbs();
+  if(x&&formImgs.some(s=>s.startsWith('cloud:')))formImgs.filter(s=>s.startsWith('cloud:')).forEach(s=>cloudImg(x.id,s).then(u=>{const i=formImgs.indexOf(s);if(i>=0&&editingId===x.id){formImgs[i]=u;drawThumbs()}}).catch(()=>{}));
+  setAutoStatus(AUTO_HINT);
   openModal('#formModal');
 }
 $('#saveBtn').addEventListener('click',async()=>{
@@ -742,7 +762,8 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.edit)openForm(t.dataset.edit);
   else if(t.dataset.fd){const x=list.find(s=>s.id===t.dataset.fd);if(!x)return;x.foodics=!x.foodics;try{await dbPut(x)}catch(err){}render();toast(x.foodics?'✅ تم تعليمها: مدخلة في Foodics':'رجعت: لم تُدخل')}
   else if(t.dataset.del){const x=[...list,...sales].find(s=>s.id===t.dataset.del);if(!x)return;pendingDelete=x.id;$('#confirmText').textContent=`سيتم حذف فاتورة ${x.supplier} بمبلغ ${money(x.total)} (${x.pay}) مع صورها.`;openModal('#confirmModal')}
-  else if(t.dataset.viewImg){const x=[...list,...sales].find(s=>s.id===t.dataset.viewImg);if(!x)return;$('#viewTitle').textContent='فاتورة '+x.supplier;$('#viewBody').innerHTML=(x.images||[]).map((src,i)=>`<img class="viewer-img" src="${src}" alt="صورة ${i+1}">`).join('');openModal('#viewModal')}
+  else if(t.dataset.viewImg){const x=[...list,...sales].find(s=>s.id===t.dataset.viewImg);if(!x)return;$('#viewTitle').textContent='فاتورة '+x.supplier;const show=m=>{$('#viewBody').innerHTML=(x.images||[]).map((src,i)=>src.startsWith('cloud:')?`<p class="hint">${m}</p>`:`<img class="viewer-img" src="${src}" alt="صورة ${i+1}">`).join('')};show('⏳ جاري تحميل الصورة…');openModal('#viewModal');
+    if((x.images||[]).some(s=>s.startsWith('cloud:'))){await loadImgs(x);if($('#viewTitle').textContent==='فاتورة '+x.supplier)show('تعذّر تحميل الصورة. تأكد من الإنترنت وتسجيل الدخول.')}}
   else if(t.dataset.step){const [y,m,d]=curDate.split('-').map(Number);const dt=new Date(y,m-1,d+ +t.dataset.step);curDate=dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());render()}
   else if(t.dataset.mstep){const [y,m]=curMonth.split('-').map(Number);const dt=new Date(y,m-1+ +t.dataset.mstep,1);curMonth=dt.getFullYear()+'-'+pad(dt.getMonth()+1);render()}
   else if(t.dataset.goday){curDate=t.dataset.goday;view='day';render()}
@@ -773,7 +794,7 @@ const HALL='مبيعات الصالة',HALL_ITEM='مبيعات يومية للص
 function pool(){return amKind==='sell'?sales:list}
 function amGo(kind,id){if(kind!==amKind){amStash[amKind]={amId,amDraft};({amId,amDraft}=amStash[kind]||{amId:null,amDraft:null});amKind=kind;if(!amRun)amMsg=''}if(id){amId=id;amDraft=null}}
 function lsGet(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
-function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){return false}listTouched(k);return true}
 // NAMES: supplier + printed item name -> name in Al-Ameen. MATS: Al-Ameen's materials, pasted by the user.
 let NAMES=lsGet('tp-names',{}),MATS=[],matBy=new Map(),amCols=lsGet('tp-cols',4),amBy=lsGet('tp-by','n');
 function setMats(a){MATS=a.filter(m=>m&&m.n);a=MATS;matBy=new Map([{n:HALL_ITEM,c:'',u:''},...a].map(m=>[normTxt(m.n),m]));$('#matList').innerHTML=a.map(m=>`<option value="${esc(m.n)}">${esc(m.c)}</option>`).join('')}
@@ -936,7 +957,7 @@ function cardWindow(){const C=CARDS[amKind],all=C.get(),L=cardRows(),nw=all.filt
     <button type="button" class="am-b" data-cardcopy="1" ${nw?'':'disabled'}>📋 نسخ الجديد (${nw})</button><button type="button" class="am-b" data-cardonly="1" aria-pressed="${cardOnly}">${cardOnly?'عرض الكل':'الجديد فقط'}</button></div>${amStat()}
     <div class="am-foot no-print"><input type="search" id="cardQ" class="am-f" style="max-width:360px" placeholder="ابحث بالاسم أو الرمز" aria-label="بحث" value="${esc(cardQ)}"></div>
     <div class="am-scroll"><table class="am-grid"><thead><tr><th></th>${C.cols.map((c,i)=>`<th style="${c[0]===C.key||c[0]==='en'?'width:'+(amKind==='items'?34:25)+'%':''}"><button type="button" data-cardcol="${i}" title="نسخ العمود">${c[1]}</button></th>`).join('')}<th></th></tr></thead><tbody>${row(cardNew,'new','＋')}${L.slice(0,300).map(m=>row(m,all.indexOf(m),all.indexOf(m)+1)).join('')}</tbody></table></div></section>
-    <p class="hint no-print">${L.length>300?'يظهر أول 300 سطر، استخدم البحث للباقي. ':''}${amKind==='items'?'صوّر قائمة المواد من شاشة الأمين، أو قائمة أسعار، أو المنتج نفسه.':'صوّر قائمة الموردين من شاشة الأمين، أو رأس فاتورة المورد، أو بطاقته.'} اضغط على رقم السطر أو عنوان العمود لنسخه. القائمة محفوظة على هذا الجهاز فقط.</p>`}
+    <p class="hint no-print">${L.length>300?'يظهر أول 300 سطر، استخدم البحث للباقي. ':''}${amKind==='items'?'صوّر قائمة المواد من شاشة الأمين، أو قائمة أسعار، أو المنتج نفسه.':'صوّر قائمة الموردين من شاشة الأمين، أو رأس فاتورة المورد، أو بطاقته.'} اضغط على رقم السطر أو عنوان العمود لنسخه. ${auth?'':'القائمة محفوظة على هذا الجهاز فقط.'}</p>`}
 function cardEdit(el){const [i,f]=el.dataset.card.split(':'),C=CARDS[amKind],L=C.get(),v=el.value.trim(),m=i==='new'?cardNew:L[i];
   if(f===C.key&&v&&L.some(z=>z!==m&&normTxt(z[f])===normTxt(v))){toast('هذا الاسم موجود من قبل');return}
   if(f===C.key&&!v&&i!=='new'){toast('الاسم مطلوب. للحذف اضغط ✕');return}
@@ -1184,13 +1205,14 @@ $('#batchSave').addEventListener('click',async()=>{
 /* ---------- backup / restore between devices ---------- */
 function setSync(m,c){const el=$('#syncStatus');el.textContent=m;el.className='status'+(c?' '+c:'')}
 $('#syncOpen').addEventListener('click',()=>{setSync('عندك الآن '+(list.length+sales.length)+' فاتورة على هذا الجهاز.');openModal('#syncModal')});
-$('#backupBtn').addEventListener('click',()=>{
+$('#backupBtn').addEventListener('click',async()=>{
   if(!list.length&&!sales.length&&!MATS.length){setSync('ما في فواتير على هذا الجهاز تنحفظ.','err');return}
-  const data=JSON.stringify({app:'tanourko-purchases',v:1,exported:new Date().toISOString(),count:list.length+sales.length,list:[...list,...sales],names:NAMES,mats:MATS,sups:SUPPLIERS});
+  let miss=0;const far=[...list,...sales].filter(x=>(x.images||[]).some(s=>s.startsWith('cloud:')));for(let i=0;i<far.length;i++){setSync(`⏳ تنزيل الصور ${i+1} من ${far.length}…`);miss+=await loadImgs(far[i])}
+  const data=JSON.stringify({app:'tanourko-purchases',v:1,exported:new Date().toISOString(),count:list.length+sales.length,list:[...list,...sales].map(({sy,up,...x})=>({...x,images:(x.images||[]).filter(s=>!s.startsWith('cloud:'))})),names:NAMES,mats:MATS,sups:SUPPLIERS});
   const blob=new Blob([data],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='مشتريات-نسخة-'+todayStr()+'.json';document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
-  setSync('✅ تم حفظ '+(list.length+sales.length)+' فاتورة في ملف. أرسله للجهاز الثاني واسترجعه هناك.','ok');
+  setSync('✅ تم حفظ '+(list.length+sales.length)+' فاتورة في ملف. أرسله للجهاز الثاني واسترجعه هناك.'+(miss?` ⚠️ ${miss} صورة لم تُنزّل، فالنسخة بدونها.`:''),miss?'err':'ok');
 });
 $('#restoreBtn').addEventListener('click',()=>$('#restoreFile').click());
 $('#restoreFile').addEventListener('change',async e=>{
@@ -1202,9 +1224,9 @@ $('#restoreFile').addEventListener('change',async e=>{
     let added=0,updated=0;
     for(const r of o.list){
       if(!r||!r.id||!r.date)continue;
-      const to=r.kind==='sell'?sales:list,i=to.findIndex(x=>x.id===r.id);
+      delete r.sy;delete r.up;const bare=({mt,sy,up,...x})=>JSON.stringify(x);const to=r.kind==='sell'?sales:list,i=to.findIndex(x=>x.id===r.id);
       if(i<0){await dbPut(r);to.push(r);added++}
-      else if(JSON.stringify(to[i])!==JSON.stringify(r)){await dbPut(r);to[i]=r;updated++}
+      else if((to[i].mt||0)<=(r.mt||0)&&bare(to[i])!==bare(r)){r.mt=Math.max(r.mt||0,to[i].mt||0);await dbPut(r);to[i]=r;updated++}
     }
     if(o.names&&typeof o.names==='object'){NAMES={...NAMES,...o.names};lsSet('tp-names',NAMES)}
     if(Array.isArray(o.mats))mergeCards('items',o.mats,true);if(Array.isArray(o.sups))mergeCards('sups',o.sups,true);
@@ -1259,24 +1281,29 @@ async function listGeminiModels(key){
   }catch(e){return []}
 }
 let geminiWay=null;
+let aiStop=null;
 async function geminiPost(model,key,body){
   const base=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const ways=[
-    ()=>fetch(base,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body}),
-    ()=>fetch(base+'?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body}),
-    ()=>fetch(base+'?key='+encodeURIComponent(key),{method:'POST',body})
+    ()=>fetch(base,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body,signal:aiStop}),
+    ()=>fetch(base+'?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body,signal:aiStop}),
+    ()=>fetch(base+'?key='+encodeURIComponent(key),{method:'POST',body,signal:aiStop})
   ];
   const order=geminiWay!==null?[geminiWay,...[0,1,2].filter(i=>i!==geminiWay)]:[0,1,2];
   let errs=[];
   for(const i of order){
     try{const r=await ways[i]();geminiWay=i;return r}
-    catch(e){errs.push(i+':'+(e&&e.message||'fail'))}
+    catch(e){if(aiStop&&aiStop.aborted)throw {code:'slow'};errs.push(i+':'+(e&&e.message||'fail'))}
   }
   throw {code:'net',detail:'no-connection '+errs.join(' | ')};
 }
 function getKey(){let k=($('#geminiKey').value||'').trim();if(!k){try{k=localStorage.getItem('tanourko-gemini-key')||''}catch(e){}}return k.replace(/\s+/g,'')}
-async function readWithGemini(dataUrl,prompt,st){
-  prompt=prompt||autoPrompt();st=st||setAutoStatus;
+// Gives up on a model after 40 seconds and on the photo after 90.
+async function readWithGemini(dataUrl,prompt,st){const t0=Date.now(),say=st||setAutoStatus;let last='⏳ جاري القراءة…';
+  const show=()=>say(last+' '+Math.round((Date.now()-t0)/1000)+' ث'),tick=setInterval(show,1000);
+  try{return await geminiRead(dataUrl,prompt,m=>{last=m;show()},t0+90000)}finally{clearInterval(tick)}}
+async function geminiRead(dataUrl,prompt,st,until){
+  prompt=prompt||autoPrompt();
   const key=getKey();
   if(!key)throw {code:'no_key'};
   const body=JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:'image/jpeg',data:dataUrl.split(',')[1]}}]}],generationConfig:{response_mime_type:'application/json',temperature:0,maxOutputTokens:8192}});
@@ -1286,7 +1313,10 @@ async function readWithGemini(dataUrl,prompt,st){
   for(let i=0;i<models.length&&tried.size<12;i++){
     const model=models[i];if(tried.has(model))continue;tried.add(model);
     st('⏳ جاري القراءة… ('+model+')');
-    const r=await geminiPost(model,key,body);
+    const left=until-Date.now();if(left<3000)throw lastErr.code==='net'&&!lastErr.detail?{code:'slow'}:lastErr;
+    const c=new AbortController(),stop=setTimeout(()=>c.abort(),Math.min(40000,left));aiStop=c.signal;let r;
+    try{const w=await geminiPost(model,key,body),text=await w.text();r={ok:w.ok,status:w.status,json:async()=>JSON.parse(text)}}
+    catch(e){if(c.signal.aborted){lastErr={code:'slow',detail:model};continue}throw e}finally{clearTimeout(stop)}
     if(r.ok){
       try{localStorage.setItem('tanourko-gemini-model',model)}catch(e){}
       let d=null,txt='';
@@ -1323,7 +1353,7 @@ async function readWithGemini(dataUrl,prompt,st){
   }
   throw lastErr;
 }
-function aiErr(err){const msg={not_granted:'لم يتم السماح بقراءة الصورة.',rate_limited:'محاولات كثيرة، انتظر دقيقة.',busy:'خدمة Gemini مزدحمة الآن، حاول بعد دقيقة.',bad_key:'Gemini رفض المفتاح.',no_key:'ضع مفتاح Gemini أولًا.',image_rejected:'الصورة غير مدعومة.',parse:'ما قدر يقرأ الصورة بوضوح، جرّب صورة أوضح.'}[err&&err.code]||'تعذّرت قراءة الصورة.';
+function aiErr(err){const msg={not_granted:'لم يتم السماح بقراءة الصورة.',rate_limited:'محاولات كثيرة، انتظر دقيقة.',busy:'خدمة Gemini مزدحمة الآن، حاول بعد دقيقة.',bad_key:'Gemini رفض المفتاح.',no_key:'ضع مفتاح Gemini أولًا.',slow:'Gemini تأخر في الرد. تأكد من الإنترنت وحاول مرة ثانية.',image_rejected:'الصورة غير مدعومة.',parse:'ما قدر يقرأ الصورة بوضوح، جرّب صورة أوضح.'}[err&&err.code]||'تعذّرت قراءة الصورة.';
   const det=(err&&(err.detail||err.message))||'';return msg+(det?' (تفاصيل: '+String(det).slice(0,160)+')':'')}
 let dateNote='';
 function applyAuto(o){
@@ -1361,10 +1391,128 @@ $('#fAuto').addEventListener('change',async e=>{
 });
 initAuto();
 
+/* ---------- cloud: a private copy in the owner's Supabase project ---------- */
+// Everything is saved on this device first, then copied online, so the page keeps working without internet.
+// mt = time of the last edit, sy = the mt that is already online. The key below is public; access needs a login.
+const CLOUD='https://iekotptltmkjmieauhqc.supabase.co',CKEY='sb_publishable_35u5V1apSr2-DCpjp8ltmg_gIJzhXEN',CFILES='/storage/v1/object/',CB='tp-invoices/';
+let auth=lsGet('tp-auth',null),cur=null,pulled=false,syncT=0,syncing=false,again=false,lastSync=0,cState='',cMsg='',recovery=false;
+let gone=[];
+const LISTS={names:{key:'tp-names',get:()=>NAMES,set:v=>{NAMES=v}},mats:{key:'tp-mats',get:()=>MATS,set:v=>setMats(v)},sups:{key:'tp-sups',get:()=>SUPPLIERS,set:v=>{SUPPLIERS.splice(0,SUPPLIERS.length,...v)}}};
+let LM=lsGet('tp-lm',{});
+const rawSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+function listTouched(key){const k=Object.keys(LISTS).find(n=>LISTS[n].key===key);if(!k)return;const m=LM[k]||{};LM[k]={...m,mt:Math.max(Date.now(),(m.mt||0)+1)};rawSet('tp-lm',LM);cloudSoon()}
+const listDirty=k=>{const m=LM[k];return m?m.mt!==m.sy:localStorage.getItem(LISTS[k].key)!==null};
+const recMt=x=>x.mt||x.created||1,recDirty=x=>x.sy!==recMt(x);
+function setAuth(a){auth=a;if(a)rawSet('tp-auth',a);else try{localStorage.removeItem('tp-auth')}catch(e){}}
+async function cfetch(path,opt={},ms=45000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{return await fetch(CLOUD+path,{...opt,signal:c.signal,headers:{apikey:CKEY,...(opt.headers||{})}})}catch(e){throw {net:true}}finally{clearTimeout(t)}}
+function keepSession(d){setAuth({at:d.access_token,rt:d.refresh_token,exp:Date.now()+(+d.expires_in||3600)*1000,email:d.user&&d.user.email||auth&&auth.email||''})}
+async function token(force){auth=lsGet('tp-auth',null);if(!auth)throw {login:true};if(!force&&auth.exp-Date.now()>60000)return auth.at;
+  const r=await cfetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.rt})});
+  if(r.ok){keepSession(await r.json());return auth.at}
+  if(r.status===400||r.status===401||r.status===403){setAuth(null);throw {login:true}}throw {status:r.status}}
+async function api(path,opt={},ms){let r;for(let n=0;n<2;n++){r=await cfetch(path,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+await token(n>0)}},ms);if(r.status!==401)break}
+  if(!r.ok){let d='';try{d=JSON.stringify(await r.json()).slice(0,160)}catch(e){}throw {status:r.status,detail:d}}return r}
+async function hashOf(u){const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(u)));return [...b].map(v=>v.toString(16).padStart(2,'0')).join('')}
+const isHash=h=>/^[0-9a-f]{64}$/.test(h);
+const blobUrl=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
+async function cloudImg(id,s){return blobUrl(await (await api(CFILES+'authenticated/'+CB+id+'/'+s.slice(6)+'.jpg')).blob())}
+// Photos taken on another device are downloaded when they are first opened, then kept here.
+async function loadImgs(x){let miss=0;for(const s of [...(x.images||[])]){if(!s.startsWith('cloud:'))continue;try{const u=await cloudImg(x.id,s),i=x.images.indexOf(s);if(i>=0)x.images[i]=u}catch(e){miss++}}
+  if(!miss||x.images.some(s=>!s.startsWith('cloud:')))await rawPut(x).catch(()=>{});return miss}
+async function packRec(x){const mt=recMt(x),{sy,up,mt:_,images,...data}=x,hs=[];
+  if(x.gone)return {row:{id:x.id,data:{},mt,deleted:true},mt};
+  const have=new Set(up||[]);
+  for(const s of images||[]){if(s.startsWith('cloud:')){hs.push(s.slice(6));continue}const h=await hashOf(s);hs.push(h);if(have.has(h))continue;
+    await api(CFILES+CB+x.id+'/'+h+'.jpg',{method:'POST',headers:{'Content-Type':'image/jpeg','x-upsert':'true'},body:dataUrlToBlob(s)},90000);have.add(h)}
+  return {row:{id:x.id,data:{...data,images:hs},mt,deleted:false},mt,up:hs}}
+const upsert=rows=>api('/rest/v1/tp_records?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
+async function push(){
+  for(const k in LISTS)if(listDirty(k)){const m=LM[k]=LM[k]||{mt:Date.now()},mt=m.mt;await upsert([{id:'cfg-'+k,data:{v:LISTS[k].get()},mt,deleted:false}]);LM[k]={...LM[k],sy:mt};rawSet('tp-lm',LM)}
+  const todo=[...gone,...list,...sales].filter(recDirty);let done=0,bad=0;
+  while(todo.length){const part=todo.splice(0,6);if(done||todo.length)cloudSay('busy',`جاري الحفظ على الإنترنت: ${done} من ${done+part.length+todo.length}`);
+    const got=(await Promise.all(part.map(x=>packRec(x).then(p=>({x,p}),e=>{if(e&&[400,413,415,422].includes(e.status)){bad++;return null}throw e})))).filter(Boolean);
+    if(got.length)await upsert(got.map(g=>g.p.row));
+    for(const {x,p} of got){x.sy=p.mt;if(p.up)x.up=p.up;
+      if(x.gone){if(x.up&&x.up.length)await api(CFILES.slice(0,-1)+'/'+CB.slice(0,-1),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:x.up.map(h=>x.id+'/'+h+'.jpg')})}).catch(()=>{});gone=gone.filter(g=>g!==x);await rawDel(x.id)}
+      else if([...list,...sales].includes(x))await rawPut(x).catch(()=>{})}
+    done+=got.length}
+  return bad}
+// Do not swap data under someone who is typing or has a window open.
+function userBusy(){const a=document.activeElement;return amRun||!!$('.modal.open')||!!(a&&a.matches&&a.matches('#content input')&&a.value!==a.defaultValue)}
+async function pull(){
+  let at=cur,rows=[];
+  for(;;){const f=at?`&or=${encodeURIComponent(`(updated_at.gt."${at.t}",and(updated_at.eq."${at.t}",id.gt."${at.id}"))`)}`:'';
+    const a=await (await api('/rest/v1/tp_records?select=id,data,mt,deleted,updated_at&order=updated_at.asc,id.asc&limit=500'+f)).json();rows.push(...a);
+    if(a.length)at={t:a[a.length-1].updated_at,id:a[a.length-1].id};if(a.length<500)break}
+  if(!rows.length){pulled=true;return true}
+  const all=()=>[...list,...sales],have=new Map();
+  for(const r of rows){const o=all().find(x=>x.id===r.id);if(o&&!r.deleted&&r.mt>(o.mt||0))for(const s of o.images||[])if(!s.startsWith('cloud:'))have.set(await hashOf(s),s)}
+  if(userBusy())return false;
+  const put=[],del=[];let ch=false;
+  for(const r of rows){const d=r.data||{};
+    if(r.id.startsWith('cfg-')){const k=r.id.slice(4),L=LISTS[k];if(!L||!d.v||typeof d.v!=='object')continue;const m=LM[k]||{};if(m.sy>=r.mt)continue;
+      const mine=listDirty(k)?L.get():null;let v=d.v;
+      if(mine){if(k==='names')v={...v,...mine};else{const key=CARDS[k==='mats'?'items':'sups'].key,by=new Map(v.map(z=>[normTxt(z[key]),z]));for(const z of mine){const o=by.get(normTxt(z[key]));if(!o)by.set(normTxt(z[key]),z);else for(const f in z)if(z[f]&&(m.mt||!o[f]))o[f]=z[f]}v=[...by.values()]}}
+      L.set(v);rawSet(L.key,L.get());LM[k]=mine?{mt:Math.max(Date.now(),r.mt+1),sy:0}:{mt:r.mt,sy:r.mt};rawSet('tp-lm',LM);ch=true;continue}
+    if(!/^[\w-]{1,80}$/.test(r.id)||gone.some(g=>g.id===r.id&&recMt(g)>=r.mt))continue;
+    const o=all().find(x=>x.id===r.id);
+    // An invoice from before cloud saving has no edit time, so the online copy wins.
+    if(o&&(o.mt||0)>=r.mt){if(o.sy===undefined&&o.mt===r.mt&&!r.deleted){o.sy=o.mt;put.push(o)}if(r.deleted)o.up=[];continue}
+    gone=gone.filter(g=>g.id!==r.id);
+    if(r.deleted){if(o){list=list.filter(x=>x!==o);sales=sales.filter(x=>x!==o);ch=true}del.push(r.id);continue}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date||''))continue;
+    const hs=(Array.isArray(d.images)?d.images:[]).filter(isHash),x={...d,id:r.id,supplier:String(d.supplier||''),items:Array.isArray(d.items)?d.items:[],mt:r.mt,sy:r.mt,up:hs,images:hs.map(h=>have.get(h)||'cloud:'+h)};
+    if(o){const to=o.kind==='sell'?sales:list;to[to.indexOf(o)]=x}else (x.kind==='sell'?sales:list).push(x);put.push(x);ch=true}
+  cur=at;pulled=true;if(ch)amRedraw();
+  for(const x of put)await rawPut(x).catch(()=>{});for(const id of del)await rawDel(id).catch(()=>{});return true}
+async function syncNow(){clearTimeout(syncT);if(window.claude||!auth)return cloudSay('');if(syncing){again=true;return}syncing=true;
+  try{const run=async()=>{if(!lastSync||[...gone,...list,...sales].some(recDirty))cloudSay('busy','جاري الحفظ على الإنترنت…');
+      const ok=await pull();if(!ok&&!pulled){cloudSay('busy','سيبدأ الحفظ بعد إغلاق النافذة المفتوحة…');return}
+      const bad=await push();lastSync=Date.now();cloudSay(bad?'warn':'ok',bad?`${bad} فاتورة لم تُرفع بسبب صورتها. بقيت محفوظة على هذا الجهاز.`:'')};
+    if(navigator.locks)await navigator.locks.request('tp-sync',run);else await run()}
+  catch(e){e=e||{};if(e.login)cloudSay('login','انتهت الجلسة. سجّل الدخول من جديد ليستمر الحفظ على الإنترنت.');
+    else if(e.net)cloudSay('warn','لا يوجد اتصال. الجديد محفوظ على هذا الجهاز وسيُرفع تلقائيًا.');
+    else cloudSay('warn','تعذّر الحفظ على الإنترنت، وسأعيد المحاولة. الفواتير محفوظة على هذا الجهاز. ('+(e.status||e.message||'')+')')}
+  syncing=false;if(again){again=false;cloudSoon()}}
+function cloudSoon(){clearTimeout(syncT);if(auth)syncT=setTimeout(syncNow,1200)}
+function cloudSay(s,m){cState=s;cMsg=m||'';const b=$('#cloudBar');if(window.claude){b.hidden=true;return}b.hidden=false;b.className='cloud no-print '+(auth?s:'warn');
+  const n=[...list,...sales].filter(recDirty).length;
+  b.innerHTML=!auth?`<span>⚠️ ${esc(cMsg||'الفواتير محفوظة على هذا الجهاز فقط.')}</span><button type="button" class="btn small" data-cloud="login">☁️ تسجيل الدخول للحفظ على الإنترنت</button>`
+    :`<span>${s==='ok'?`☁️ كل الفواتير محفوظة على الإنترنت (${list.length+sales.length}) · آخر تحديث ${new Date(lastSync).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:(s==='busy'?'⏳ ':'⚠️ ')+esc(cMsg||'جاري الاتصال…')+(s==='warn'&&n?` بانتظار الرفع: ${n}.`:'')}</span><span class="cloud-b"><button type="button" class="btn ghost small" data-cloud="now">تحديث الآن</button><button type="button" class="btn ghost small" data-cloud="out">خروج</button></span>`}
+function authSay(m,c){const e=$('#authStatus');e.textContent=m;e.className='status'+(c?' '+c:'')}
+function openAuth(rec){recovery=!!rec;$('#authTitle').textContent=rec?'كلمة سر جديدة':'الحفظ على الإنترنت';$('#authHint').textContent=rec?'اكتب كلمة سر جديدة من 8 أحرف على الأقل.':'سجّل الدخول مرة واحدة على كل جهاز. بعدها تظهر الفواتير نفسها على الهاتف واللابتوب.';
+  $('#authEmailRow').hidden=!!rec;$('#authForgot').hidden=!!rec;$('#authGo').textContent=rec?'حفظ كلمة السر':'دخول';$('#authPass').value='';$('#authPass').autocomplete=rec?'new-password':'current-password';authSay('');openModal('#authModal');$(rec?'#authPass':'#authEmail').focus()}
+$('#cloudBar').addEventListener('click',async e=>{const b=e.target.closest('[data-cloud]');if(!b)return;const a=b.dataset.cloud;
+  if(a==='login')openAuth();else if(a==='now')syncNow();
+  else{const n=[...gone,...list,...sales].filter(recDirty).length;if(n&&!b.dataset.sure){b.dataset.sure='1';b.textContent='خروج رغم ذلك';toast(`${n} فاتورة لم تُرفع بعد. اضغط «تحديث الآن» أولًا.`);return}
+    const at=auth&&auth.at;setAuth(null);cur=null;pulled=false;lastSync=0;cloudSay('login','خرجت من الحساب. تبقى نسخة من الفواتير على هذا الجهاز.');if(at)cfetch('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+at}}).catch(()=>{})}});
+$('#authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('#authEmail').value.trim(),password=$('#authPass').value,b=$('#authGo');if(b.disabled)return;
+  if(recovery&&password.length<8){authSay('كلمة السر قصيرة. اكتب 8 أحرف على الأقل.','err');return}if(!password||(!recovery&&!email)){authSay('اكتب البريد وكلمة السر.','err');return}
+  b.disabled=true;authSay('⏳ لحظة…');
+  try{
+    if(recovery)await api('/auth/v1/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+    else{const r=await cfetch('/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+      if(!r.ok)throw {status:r.status,bad:r.status===400};keepSession(await r.json())}
+    const m=await (await api('/rest/v1/tp_members?select=user_id')).json();
+    if(!m.length){setAuth(null);cloudSay('');authSay('هذا الحساب غير مسموح له بفواتير المشتريات.','err');return}
+    cur=null;pulled=false;lastSync=0;$('#authPass').value='';closeModal($('#authModal'));toast('✅ تم الدخول');syncNow()
+  }catch(z){z=z||{};authSay(z.net?'لا يوجد اتصال بالإنترنت.':z.bad?'البريد أو كلمة السر غير صحيحة.':z.status===429?'محاولات كثيرة. انتظر دقيقة.':recovery&&z.status===422?'لم تُقبل كلمة السر. جرّب كلمة أقوى ومختلفة عن القديمة.':z.login?'انتهت صلاحية الرابط. اطلب رابطًا جديدًا.':'تعذّر الدخول الآن. ('+(z.status||'')+')','err')}
+  finally{b.disabled=false}});
+$('#authForgot').addEventListener('click',async()=>{const email=$('#authEmail').value.trim();if(!email){authSay('اكتب بريدك أولًا، ثم اضغط «نسيت كلمة السر».','err');$('#authEmail').focus();return}authSay('⏳ لحظة…');
+  try{const r=await cfetch('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    authSay(r.ok?'إذا كان البريد مسجلًا فستصلك رسالة. افتح الرابط من هذا الجهاز.':r.status===429?'أُرسلت رسائل كثيرة. حاول بعد ساعة.':'تعذّر الإرسال. ('+r.status+')',r.ok?'ok':'err')}catch(z){authSay('لا يوجد اتصال بالإنترنت.','err')}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon()});addEventListener('online',cloudSoon);
+setInterval(()=>{if(auth&&!document.hidden&&navigator.onLine!==false)syncNow()},20000);
+function cloudStart(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('access_token')&&h.get('type')==='recovery'){keepSession({access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:h.get('expires_in')});history.replaceState(null,'',location.pathname);cloudSay('busy','اكتب كلمة السر الجديدة.');openAuth(true);return}
+  if(h.get('error_description')){history.replaceState(null,'',location.pathname);toast('رابط كلمة السر غير صالح أو انتهت مدته. اطلب رابطًا جديدًا.')}
+  cloudSay(auth?'busy':'');syncNow()}
+
 /* ---------- start ---------- */
 (async()=>{
-  try{db=await openDB();const all=await dbAll();list=all.filter(x=>x.kind!=='sell');sales=all.filter(x=>x.kind==='sell')}catch(e){db=null;list=[];toast('التخزين غير متاح: البيانات لن تُحفظ')}
-  render();
+  try{db=await openDB();const every=await dbAll(),all=every.filter(x=>!x.gone);gone=every.filter(x=>x.gone);list=all.filter(x=>x.kind!=='sell');sales=all.filter(x=>x.kind==='sell')}catch(e){db=null;list=[];toast('التخزين غير متاح: البيانات لن تُحفظ')}
+  render();cloudStart();
 })();
 })();
 
