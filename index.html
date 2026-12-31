@@ -858,14 +858,15 @@ function ameenWindow(){
   <div class="am-foot"><span>المجموع <b>${t.tot}</b></span><span>القيمة المضافة <b>${t.vat}</b></span><span>النهائي <b>${t.net}</b></span>
     <label>${sell?'إجمالي التقرير':'إجمالي الفاتورة الورقية'} <input type="text" class="am-f" inputmode="decimal" data-amf="total" value="${r2(x.total)||''}"></label>
     <label>الأسعار <select data-amf="vatMode"><option value="pre" ${x.vatMode!=='incl'&&x.vatMode!=='none'?'selected':''}>قبل الضريبة</option><option value="incl" ${x.vatMode==='incl'?'selected':''}>شاملة الضريبة</option><option value="none" ${x.vatMode==='none'?'selected':''}>بدون ضريبة</option></select></label></div>
-  <div class="am-foot no-print" style="background:#fff;border-top:1px solid #C4C4C4"><button type="button" class="am-b go" data-amcopy="grid" ${its.length?'':'disabled'}>📋 نسخ الجدول</button>
+  <div class="am-foot no-print" style="background:#fff;border-top:1px solid #C4C4C4"><button type="button" class="am-b go" id="amSteps" ${its.length?'':'disabled'}>▶️ النقل إلى الأمين خانة خانة</button>
+    <button type="button" class="am-b" data-amcopy="grid" ${its.length?'':'disabled'}>نسخ الجدول لإكسل</button>
     <select id="amCols" aria-label="الأعمدة المنسوخة"><option value="4" ${amCols==4?'selected':''}>المادة والوحدة والكمية والإفرادي</option><option value="8" ${amCols==8?'selected':''}>الأعمدة الثمانية كلها</option></select>
     <select id="amBy" aria-label="طريقة كتابة المادة"><option value="n">المادة بالاسم</option><option value="c" ${amBy==='c'?'selected':''}>المادة بالرمز</option></select>
     <button type="button" class="am-b ${x.ameen?'':'done'}" data-amdone="1" ${amDraft?'disabled':''}>${x.ameen?'إرجاع إلى غير المنقولة':'✅ نُقلت إلى الأمين'}</button>
     ${amDraft?'':`<button type="button" class="am-b" data-view-img="${x.id}" ${(x.images||[]).length?'':'disabled'}>🧾 الصورة</button>${sell?'':`<button type="button" class="am-b" data-edit="${x.id}">✏️ النموذج</button>`}<button type="button" class="am-b" data-del="${x.id}">🗑️ حذف</button>`}</div>
   ${sell?'':`<div class="am-scroll"><table class="am-acc"><thead><tr><th></th>${['الحساب','الحسم','حسم %','الإضافات','إضافة %','البيان','العملة','التعادل','المكافئ','الفئة','مركز الكلفة','الحساب المقابل'].map(c=>`<th style="padding:7px 5px">${c}</th>`).join('')}</tr></thead><tbody>
     ${acc.map((a,i)=>`<tr><td class="no">${i+1}</td><td style="width:22%"><span class="am-chip">${a[0]}</span> ${a[1]}</td>${[0,1,2,3].map(j=>j===i*2?`<td><input data-amf="${a[2]}" inputmode="decimal" aria-label="${a[1]}" value="${esc(x[a[2]]||'')}"></td>`:'<td></td>').join('')}${'<td></td>'.repeat(7)}</tr>`).join('')}</tbody></table></div>`}
-  </section><p class="hint no-print">اضغط على اسم أي خانة (العميل، التاريخ…) لنسخها، أو على عنوان عمود لنسخ العمود، أو على رقم سطر لنسخه. التعديلات تنحفظ تلقائيًا${amDraft?' بعد كتابة العميل وأول مادة بسعرها':''}.</p>`;
+  </section><p class="hint no-print">اضغط على اسم أي خانة (العميل، التاريخ…) لنسخها، أو على عنوان عمود لنسخ العمود، أو على رقم سطر لنسخه. الأمين يقبل خانة واحدة في كل لصق، فاستخدم «النقل خانة خانة» من اللابتوب. التعديلات تنحفظ تلقائيًا${amDraft?' بعد كتابة العميل وأول مادة بسعرها':''}.</p>`;
 }
 const toNum=v=>{const n=parseFloat(String(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/[,٬\s]/g,''));return isFinite(n)?n:NaN};
 async function amSave(x){
@@ -914,8 +915,9 @@ $('#content').addEventListener('click',async e=>{
   if(d.amshot){if(aiReady()){$('#amFile').click()}return}
   if(CARDS[amKind])return cardClick(d);
   const x=amCur();
+  if(e.target.closest('#amSteps')){openSteps();return}
   const cp=async(t,m)=>{if(!t){toast('هذه الخانة فارغة');return}toast(await copyText(t)?m:'تعذّر النسخ')},line=l=>l.slice(0,amCols).join('\t');
-  if(d.amcopy==='grid'){const g=amGrid(x);await cp(g.map(line).join('\r\n'),`✅ نُسخ ${g.length} سطر. في الأمين اضغط أول خانة تحت المادة ثم Ctrl+V`)}
+  if(d.amcopy==='grid'){const g=amGrid(x);await cp(g.map(line).join('\r\n'),`✅ نُسخ ${g.length} سطر للصقها في إكسل`)}
   else if(d.amcopy)await cp(amHead(x)[d.amcopy],'✅ نُسخ: '+amHead(x)[d.amcopy]);
   else if(d.amcol)await cp(amGrid(x).map(l=>l[d.amcol]).join('\r\n'),`✅ نُسخ عمود ${AMEEN_COLS[d.amcol]}`);
   else if(d.amrow){const it=amItems(x)[d.amrow],m=amName(x,it);await cp(line([amBy==='c'&&m.code?m.code:m.name,it.unit||'',...gridLine(it,x)]),`✅ نُسخ السطر ${+d.amrow+1}`)}
@@ -1021,7 +1023,26 @@ $('#amFile').addEventListener('change',async e=>{
   amSay((ok?'✅ '+m+who:'')+(bad?` ⚠️ ${bad} صورة لم تُقرأ. ${aiErr(err)}`:''),bad?'err':'ok');if(view==='ameen')render()});
 {const z=lsGet('tp-sups',null);if(Array.isArray(z)&&z.length)SUPPLIERS.splice(0,SUPPLIERS.length,...z.filter(m=>m&&m.ar))}
 setMats(lsGet('tp-mats',[]));$('#unitList').innerHTML=UNITS.map(u=>`<option value="${u}">`).join('');
-async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(err){}ta.remove();return ok}}
+/* Al-Ameen takes one cell per paste, so this small window stays on top of it and hands over one value per click. */
+let stepWin=null;
+function stepList(x){const h=amHead(x),s=[['العميل',h.supplier],['التاريخ',h.date],['البيان',h.note]].filter(a=>a[1]).map(a=>({g:'رأس الفاتورة',n:a[0],v:String(a[1])}));
+  amItems(x).filter(i=>i.name||i.price).forEach((i,k)=>{const m=amName(x,i),r=amGrid(x)[k],g=`السطر ${k+1}`;
+    if(r[0])s.push({g,n:'المادة',v:String(r[0]),warn:!matBy.has(normTxt(m.name))||m.name===HALL_ITEM&&!MATS.length});
+    if(r[1]&&!(m.unit&&normTxt(m.unit)===normTxt(r[1])))s.push({g,n:'الوحدة',v:String(r[1])});
+    s.push({g,n:'الكمية',v:String(r[2])},{g,n:'الإفرادي',v:String(r[3])})});return s}
+async function openSteps(){const x=amCur(),id=x.id;let w;if(stepWin&&!stepWin.closed)stepWin.close();
+  try{w=window.documentPictureInPicture?await documentPictureInPicture.requestWindow({width:340,height:460}):window.open('','tpSteps','width=340,height=460')}catch(e){w=window.open('','tpSteps','width=340,height=460')}
+  if(!w){toast('المتصفح منع النافذة الصغيرة. اسمح بالنوافذ المنبثقة لهذا الموقع.');return}
+  stepWin=w;const d=w.document;let at=-1,fail=false;d.title='النقل إلى الأمين';d.documentElement.lang='ar';d.documentElement.dir='rtl';
+  d.head.innerHTML='<meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px Tahoma,Arial,sans-serif;color:#1c1c1c;background:#fff;height:100vh;display:flex;flex-direction:column;gap:8px}button{font:inherit;cursor:pointer;border:1px solid #bbb;border-radius:6px;background:#fff;padding:8px}#go{background:#1F4E9B;border-color:#1F4E9B;color:#fff;font-weight:700;font-size:17px;padding:13px}#now{background:#E9F4EC;border:1px solid #A9D3B5;border-radius:6px;padding:8px;min-height:66px}#now b{display:block;font-size:18px;overflow-wrap:anywhere}#now.warn{background:#FFF0A3;border-color:#D9BF45}#now.bad{background:#FFC9C9;border-color:#D88}#all{flex:1;overflow:auto;border:1px solid #ddd;border-radius:6px}#all button{display:flex;gap:8px;width:100%;border:0;border-bottom:1px solid #eee;border-radius:0;text-align:start;padding:6px 8px;font-size:13px}#all span:first-child{color:#666;flex:0 0 108px}#all button.did{color:#888}#all button.on{background:#DCE8FA;font-weight:700}#all button:focus-visible,#go:focus-visible{outline:3px solid #F0A030;outline-offset:-3px}small{color:#444}</style>';
+  const draw=()=>{const cur=pool().find(s=>s.id===id)||list.find(s=>s.id===id)||sales.find(s=>s.id===id)||x,S=stepList(cur),t=amSums(cur),c=S[at],nx=S[at+1];
+    d.body.innerHTML=`<button id="go" type="button">${nx?`📋 انسخ ${nx.n}${nx.g===(c&&c.g)?'':' · '+nx.g}`:'↺ من البداية'}</button>
+      <div id="now" role="status" class="${fail?'bad':c&&c.warn?'warn':''}">${!c?'اضغط الزر الأزرق، ثم اضغط الخانة في الأمين، ثم Ctrl+V ثم Enter.':fail?'لم يُنسخ. اضغط السطر من القائمة مرة ثانية.':`نُسخ. الصقه في: ${c.n} · ${c.g}<b>${esc(c.v)}</b>${c.warn?'<small>إذا لم يجده الأمين، اكتب كلمة واحدة من الاسم في نافذة الاختيار.</small>':''}${nx?'':`<small>انتهت الفاتورة. قارن النهائي في الأمين مع ${t.net} قبل الحفظ.</small>`}`}</div>
+      <div id="all">${S.map((s,i)=>`<button type="button" data-i="${i}" class="${i===at?'on':i<at?'did':''}"><span>${s.g} · ${s.n}</span><span>${esc(s.v)}</span></button>`).join('')}</div>`;
+    const run=async i=>{at=i;fail=i>=0&&!await copyText(S[i].v,w);draw();const on=d.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})};
+    d.getElementById('go').onclick=()=>run(nx?at+1:-1);d.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>run(+b.dataset.i))};
+  draw()}
+async function copyText(t,w=window){const document=w.document;try{await w.navigator.clipboard.writeText(t);return true}catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(err){}ta.remove();return ok}}
 
 /* ---------- export to real Excel (.xlsx) ---------- */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
