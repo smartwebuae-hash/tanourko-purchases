@@ -341,12 +341,10 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
 
 <div class="modal" id="authModal" aria-hidden="true">
   <form class="sheet" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle" novalidate>
-    <h2 id="authTitle"></h2><p class="hint" style="margin-top:0" id="authHint"></p>
-    <div class="field" id="authEmailRow"><label for="authEmail">البريد الإلكتروني</label><input id="authEmail" class="ltr" type="email" autocomplete="username"></div>
-    <div class="field"><label for="authPass">كلمة السر</label><input id="authPass" class="ltr" type="password"></div>
+    <h2 id="authTitle">ربط هذا الجهاز</h2><p class="hint" style="margin-top:0">افتح رابطك الخاص على هذا الجهاز، أو الصقه هنا. مرة واحدة فقط، بدون بريد أو كلمة سر.</p>
+    <div class="field"><label for="authKey">الرابط الخاص</label><input id="authKey" class="ltr" autocomplete="off" spellcheck="false"></div>
     <p class="status" id="authStatus" role="status"></p>
-    <div class="sheet-actions"><button class="btn" type="submit" id="authGo">دخول</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
-    <button class="btn ghost small" type="button" id="authForgot" style="margin-top:10px">نسيت كلمة السر</button>
+    <div class="sheet-actions"><button class="btn" type="submit" id="authGo">ربط</button><button class="btn ghost" type="button" data-close>إلغاء</button></div>
   </form>
 </div>
 
@@ -431,7 +429,7 @@ header.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap}
 <div class="modal" id="syncModal" aria-hidden="true">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
     <h2 id="syncTitle">نقل الفواتير بين الأجهزة</h2>
-    <p class="hint" style="margin-top:0">إذا سجّلت الدخول فالفواتير تنتقل وحدها ولا تحتاج هذا. استخدمه لحفظ نسخة احتياطية، أو للنقل بدون حساب:</p>
+    <p class="hint" style="margin-top:0">إذا ربطت أجهزتك فالفواتير تنتقل وحدها ولا تحتاج هذا. استخدمه لحفظ نسخة احتياطية، أو للنقل بدون إنترنت:</p>
     <ol class="steps">
       <li>في <b>الجهاز اللي فيه الفواتير</b>: اضغط <b>حفظ نسخة</b>، فينزل ملف.</li>
       <li>أرسل الملف للجهاز الثاني (واتساب، إيميل، أو كيبل).</li>
@@ -763,7 +761,7 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.fd){const x=list.find(s=>s.id===t.dataset.fd);if(!x)return;x.foodics=!x.foodics;try{await dbPut(x)}catch(err){}render();toast(x.foodics?'✅ تم تعليمها: مدخلة في Foodics':'رجعت: لم تُدخل')}
   else if(t.dataset.del){const x=[...list,...sales].find(s=>s.id===t.dataset.del);if(!x)return;pendingDelete=x.id;$('#confirmText').textContent=`سيتم حذف فاتورة ${x.supplier} بمبلغ ${money(x.total)} (${x.pay}) مع صورها.`;openModal('#confirmModal')}
   else if(t.dataset.viewImg){const x=[...list,...sales].find(s=>s.id===t.dataset.viewImg);if(!x)return;$('#viewTitle').textContent='فاتورة '+x.supplier;const show=m=>{$('#viewBody').innerHTML=(x.images||[]).map((src,i)=>src.startsWith('cloud:')?`<p class="hint">${m}</p>`:`<img class="viewer-img" src="${src}" alt="صورة ${i+1}">`).join('')};show('⏳ جاري تحميل الصورة…');openModal('#viewModal');
-    if((x.images||[]).some(s=>s.startsWith('cloud:'))){await loadImgs(x);if($('#viewTitle').textContent==='فاتورة '+x.supplier)show('تعذّر تحميل الصورة. تأكد من الإنترنت وتسجيل الدخول.')}}
+    if((x.images||[]).some(s=>s.startsWith('cloud:'))){await loadImgs(x);if($('#viewTitle').textContent==='فاتورة '+x.supplier)show('تعذّر تحميل الصورة. تأكد من الإنترنت.')}}
   else if(t.dataset.step){const [y,m,d]=curDate.split('-').map(Number);const dt=new Date(y,m-1,d+ +t.dataset.step);curDate=dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());render()}
   else if(t.dataset.mstep){const [y,m]=curMonth.split('-').map(Number);const dt=new Date(y,m-1+ +t.dataset.mstep,1);curMonth=dt.getFullYear()+'-'+pad(dt.getMonth()+1);render()}
   else if(t.dataset.goday){curDate=t.dataset.goday;view='day';render()}
@@ -1393,9 +1391,9 @@ initAuto();
 
 /* ---------- cloud: a private copy in the owner's Supabase project ---------- */
 // Everything is saved on this device first, then copied online, so the page keeps working without internet.
-// mt = time of the last edit, sy = the mt that is already online. The key below is public; access needs a login.
+// mt = time of the last edit, sy = the mt that is already online. CKEY is public; the data opens only with the owner's private link (#k=...), which is never in this file.
 const CLOUD='https://iekotptltmkjmieauhqc.supabase.co',CKEY='sb_publishable_35u5V1apSr2-DCpjp8ltmg_gIJzhXEN',CFILES='/storage/v1/object/',CB='tp-invoices/';
-let auth=lsGet('tp-auth',null),cur=null,pulled=false,syncT=0,syncing=false,again=false,lastSync=0,cState='',cMsg='',recovery=false;
+let auth=lsGet('tp-link',null),cur=null,pulled=false,syncT=0,syncing=false,again=false,lastSync=0,cState='',cMsg='';
 let gone=[];
 const LISTS={names:{key:'tp-names',get:()=>NAMES,set:v=>{NAMES=v}},mats:{key:'tp-mats',get:()=>MATS,set:v=>setMats(v)},sups:{key:'tp-sups',get:()=>SUPPLIERS,set:v=>{SUPPLIERS.splice(0,SUPPLIERS.length,...v)}}};
 let LM=lsGet('tp-lm',{});
@@ -1403,16 +1401,12 @@ const rawSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}c
 function listTouched(key){const k=Object.keys(LISTS).find(n=>LISTS[n].key===key);if(!k)return;const m=LM[k]||{};LM[k]={...m,mt:Math.max(Date.now(),(m.mt||0)+1)};rawSet('tp-lm',LM);cloudSoon()}
 const listDirty=k=>{const m=LM[k];return m?m.mt!==m.sy:localStorage.getItem(LISTS[k].key)!==null};
 const recMt=x=>x.mt||x.created||1,recDirty=x=>x.sy!==recMt(x);
-function setAuth(a){auth=a;if(a)rawSet('tp-auth',a);else try{localStorage.removeItem('tp-auth')}catch(e){}}
+function setAuth(a){auth=a;if(a)rawSet('tp-link',a);else try{localStorage.removeItem('tp-link')}catch(e){}}
 async function cfetch(path,opt={},ms=45000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
   try{return await fetch(CLOUD+path,{...opt,signal:c.signal,headers:{apikey:CKEY,...(opt.headers||{})}})}catch(e){throw {net:true}}finally{clearTimeout(t)}}
-function keepSession(d){setAuth({at:d.access_token,rt:d.refresh_token,exp:Date.now()+(+d.expires_in||3600)*1000,email:d.user&&d.user.email||auth&&auth.email||''})}
-async function token(force){auth=lsGet('tp-auth',null);if(!auth)throw {login:true};if(!force&&auth.exp-Date.now()>60000)return auth.at;
-  const r=await cfetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.rt})});
-  if(r.ok){keepSession(await r.json());return auth.at}
-  if(r.status===400||r.status===401||r.status===403){setAuth(null);throw {login:true}}throw {status:r.status}}
-async function api(path,opt={},ms){let r;for(let n=0;n<2;n++){r=await cfetch(path,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+await token(n>0)}},ms);if(r.status!==401)break}
+async function api(path,opt={},ms){if(!auth)throw {login:true};const r=await cfetch(path,{...opt,headers:{...(opt.headers||{}),'x-tp-key':auth.k}},ms);
   if(!r.ok){let d='';try{d=JSON.stringify(await r.json()).slice(0,160)}catch(e){}throw {status:r.status,detail:d}}return r}
+async function keyOk(k){const r=await cfetch('/rest/v1/rpc/tp_ok',{method:'POST',headers:{'Content-Type':'application/json','x-tp-key':k},body:'{}'});if(!r.ok)throw {status:r.status};return (await r.json())===true}
 async function hashOf(u){const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(u)));return [...b].map(v=>v.toString(16).padStart(2,'0')).join('')}
 const isHash=h=>/^[0-9a-f]{64}$/.test(h);
 const blobUrl=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
@@ -1468,46 +1462,36 @@ async function pull(){
   for(const x of put)await rawPut(x).catch(()=>{});for(const id of del)await rawDel(id).catch(()=>{});return true}
 async function syncNow(){clearTimeout(syncT);if(window.claude||!auth)return cloudSay('');if(syncing){again=true;return}syncing=true;
   try{const run=async()=>{if(!lastSync||[...gone,...list,...sales].some(recDirty))cloudSay('busy','جاري الحفظ على الإنترنت…');
+      if(!lastSync&&!(await keyOk(auth.k))){setAuth(null);throw {login:true}}
       const ok=await pull();if(!ok&&!pulled){cloudSay('busy','سيبدأ الحفظ بعد إغلاق النافذة المفتوحة…');return}
       const bad=await push();lastSync=Date.now();cloudSay(bad?'warn':'ok',bad?`${bad} فاتورة لم تُرفع بسبب صورتها. بقيت محفوظة على هذا الجهاز.`:'')};
     if(navigator.locks)await navigator.locks.request('tp-sync',run);else await run()}
-  catch(e){e=e||{};if(e.login)cloudSay('login','انتهت الجلسة. سجّل الدخول من جديد ليستمر الحفظ على الإنترنت.');
+  catch(e){e=e||{};if(e.login)cloudSay('login','الرابط الخاص لم يعد صالحًا. اربط الجهاز من جديد ليستمر الحفظ على الإنترنت.');
     else if(e.net)cloudSay('warn','لا يوجد اتصال. الجديد محفوظ على هذا الجهاز وسيُرفع تلقائيًا.');
     else cloudSay('warn','تعذّر الحفظ على الإنترنت، وسأعيد المحاولة. الفواتير محفوظة على هذا الجهاز. ('+(e.status||e.message||'')+')')}
   syncing=false;if(again){again=false;cloudSoon()}}
 function cloudSoon(){clearTimeout(syncT);if(auth)syncT=setTimeout(syncNow,1200)}
 function cloudSay(s,m){cState=s;cMsg=m||'';const b=$('#cloudBar');if(window.claude){b.hidden=true;return}b.hidden=false;b.className='cloud no-print '+(auth?s:'warn');
   const n=[...list,...sales].filter(recDirty).length;
-  b.innerHTML=!auth?`<span>⚠️ ${esc(cMsg||'الفواتير محفوظة على هذا الجهاز فقط.')}</span><button type="button" class="btn small" data-cloud="login">☁️ تسجيل الدخول للحفظ على الإنترنت</button>`
-    :`<span>${s==='ok'?`☁️ كل الفواتير محفوظة على الإنترنت (${list.length+sales.length}) · آخر تحديث ${new Date(lastSync).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:(s==='busy'?'⏳ ':'⚠️ ')+esc(cMsg||'جاري الاتصال…')+(s==='warn'&&n?` بانتظار الرفع: ${n}.`:'')}</span><span class="cloud-b"><button type="button" class="btn ghost small" data-cloud="now">تحديث الآن</button><button type="button" class="btn ghost small" data-cloud="out">خروج</button></span>`}
+  b.innerHTML=!auth?`<span>⚠️ ${esc(cMsg||'الفواتير محفوظة على هذا الجهاز فقط.')}</span><button type="button" class="btn small" data-cloud="login">🔗 ربط هذا الجهاز للحفظ على الإنترنت</button>`
+    :`<span>${s==='ok'?`☁️ كل الفواتير محفوظة على الإنترنت (${list.length+sales.length}) · آخر تحديث ${new Date(lastSync).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:(s==='busy'?'⏳ ':'⚠️ ')+esc(cMsg||'جاري الاتصال…')+(s==='warn'&&n?` بانتظار الرفع: ${n}.`:'')}</span><span class="cloud-b"><button type="button" class="btn ghost small" data-cloud="now">تحديث الآن</button><button type="button" class="btn ghost small" data-cloud="share">📱 إضافة جهاز</button><button type="button" class="btn ghost small" data-cloud="out">فصل الجهاز</button></span>`}
 function authSay(m,c){const e=$('#authStatus');e.textContent=m;e.className='status'+(c?' '+c:'')}
-function openAuth(rec){recovery=!!rec;$('#authTitle').textContent=rec?'كلمة سر جديدة':'الحفظ على الإنترنت';$('#authHint').textContent=rec?'اكتب كلمة سر جديدة من 8 أحرف على الأقل.':'سجّل الدخول مرة واحدة على كل جهاز. بعدها تظهر الفواتير نفسها على الهاتف واللابتوب.';
-  $('#authEmailRow').hidden=!!rec;$('#authForgot').hidden=!!rec;$('#authGo').textContent=rec?'حفظ كلمة السر':'دخول';$('#authPass').value='';$('#authPass').autocomplete=rec?'new-password':'current-password';authSay('');openModal('#authModal');$(rec?'#authPass':'#authEmail').focus()}
+function openAuth(){$('#authKey').value='';authSay('');openModal('#authModal');$('#authKey').focus()}
+const keyIn=t=>(String(t).match(/#k=([\w-]{30,})/)||String(t).trim().match(/^([\w-]{30,})$/)||[])[1]||'';
 $('#cloudBar').addEventListener('click',async e=>{const b=e.target.closest('[data-cloud]');if(!b)return;const a=b.dataset.cloud;
-  if(a==='login')openAuth();else if(a==='now')syncNow();
-  else{const n=[...gone,...list,...sales].filter(recDirty).length;if(n&&!b.dataset.sure){b.dataset.sure='1';b.textContent='خروج رغم ذلك';toast(`${n} فاتورة لم تُرفع بعد. اضغط «تحديث الآن» أولًا.`);return}
-    const at=auth&&auth.at;setAuth(null);cur=null;pulled=false;lastSync=0;cloudSay('login','خرجت من الحساب. تبقى نسخة من الفواتير على هذا الجهاز.');if(at)cfetch('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+at}}).catch(()=>{})}});
-$('#authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('#authEmail').value.trim(),password=$('#authPass').value,b=$('#authGo');if(b.disabled)return;
-  if(recovery&&password.length<8){authSay('كلمة السر قصيرة. اكتب 8 أحرف على الأقل.','err');return}if(!password||(!recovery&&!email)){authSay('اكتب البريد وكلمة السر.','err');return}
-  b.disabled=true;authSay('⏳ لحظة…');
-  try{
-    if(recovery)await api('/auth/v1/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
-    else{const r=await cfetch('/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
-      if(!r.ok)throw {status:r.status,bad:r.status===400};keepSession(await r.json())}
-    const m=await (await api('/rest/v1/tp_members?select=user_id')).json();
-    if(!m.length){setAuth(null);cloudSay('');authSay('هذا الحساب غير مسموح له بفواتير المشتريات.','err');return}
-    cur=null;pulled=false;lastSync=0;$('#authPass').value='';closeModal($('#authModal'));toast('✅ تم الدخول');syncNow()
-  }catch(z){z=z||{};authSay(z.net?'لا يوجد اتصال بالإنترنت.':z.bad?'البريد أو كلمة السر غير صحيحة.':z.status===429?'محاولات كثيرة. انتظر دقيقة.':recovery&&z.status===422?'لم تُقبل كلمة السر. جرّب كلمة أقوى ومختلفة عن القديمة.':z.login?'انتهت صلاحية الرابط. اطلب رابطًا جديدًا.':'تعذّر الدخول الآن. ('+(z.status||'')+')','err')}
-  finally{b.disabled=false}});
-$('#authForgot').addEventListener('click',async()=>{const email=$('#authEmail').value.trim();if(!email){authSay('اكتب بريدك أولًا، ثم اضغط «نسيت كلمة السر».','err');$('#authEmail').focus();return}authSay('⏳ لحظة…');
-  try{const r=await cfetch('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
-    authSay(r.ok?'إذا كان البريد مسجلًا فستصلك رسالة. افتح الرابط من هذا الجهاز.':r.status===429?'أُرسلت رسائل كثيرة. حاول بعد ساعة.':'تعذّر الإرسال. ('+r.status+')',r.ok?'ok':'err')}catch(z){authSay('لا يوجد اتصال بالإنترنت.','err')}});
+  if(a==='login')openAuth();else if(a==='share'){const u=location.origin+location.pathname+'#k='+auth.k;toast(await copyText(u)?'✅ نُسخ رابطك الخاص. أرسله لنفسك وافتحه على الجهاز الثاني. لا ترسله لغيرك.':'تعذّر النسخ')}else if(a==='now')syncNow();
+  else{const n=[...gone,...list,...sales].filter(recDirty).length;if(n&&!b.dataset.sure){b.dataset.sure='1';b.textContent='فصل رغم ذلك';toast(`${n} فاتورة لم تُرفع بعد. اضغط «تحديث الآن» أولًا.`);return}
+    setAuth(null);cur=null;pulled=false;lastSync=0;cloudSay('login','فُصل هذا الجهاز. تبقى نسخة من الفواتير عليه.')}});
+async function linkDevice(k){if(!(await keyOk(k)))return false;setAuth({k});cur=null;pulled=false;lastSync=0;toast('✅ تم ربط هذا الجهاز');syncNow();return true}
+$('#authForm').addEventListener('submit',async e=>{e.preventDefault();const k=keyIn($('#authKey').value),b=$('#authGo');if(b.disabled)return;if(!k){authSay('الصق الرابط الخاص كاملًا.','err');return}
+  b.disabled=true;authSay('⏳ لحظة…');try{if(await linkDevice(k)){closeModal($('#authModal'));syncNow()}else authSay('هذا الرابط غير صالح.','err')}catch(z){authSay(z&&z.net?'لا يوجد اتصال بالإنترنت.':'تعذّر الربط الآن. ('+(z&&z.status||'')+')','err')}finally{b.disabled=false}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon()});addEventListener('online',cloudSoon);
 setInterval(()=>{if(auth&&!document.hidden&&navigator.onLine!==false)syncNow()},20000);
-function cloudStart(){const h=new URLSearchParams(location.hash.slice(1));
-  if(h.get('access_token')&&h.get('type')==='recovery'){keepSession({access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:h.get('expires_in')});history.replaceState(null,'',location.pathname);cloudSay('busy','اكتب كلمة السر الجديدة.');openAuth(true);return}
-  if(h.get('error_description')){history.replaceState(null,'',location.pathname);toast('رابط كلمة السر غير صالح أو انتهت مدته. اطلب رابطًا جديدًا.')}
-  cloudSay(auth?'busy':'');syncNow()}
+// The private link is used once, then removed from the address bar.
+async function fromLink(){const k=keyIn(location.hash);if(!k)return false;history.replaceState(null,'',location.pathname);if(auth&&auth.k===k)return false;
+  cloudSay(auth?'busy':'login','جاري ربط هذا الجهاز…');try{if(await linkDevice(k))return true;toast('هذا الرابط غير صالح.')}catch(e){toast('تعذّر الربط. تأكد من الإنترنت وافتح الرابط مرة ثانية.')}return false}
+addEventListener('hashchange',()=>fromLink().then(ok=>{if(!ok)cloudSay(cState==='busy'?'ok':cState,'')}));
+async function cloudStart(){try{localStorage.removeItem('tp-auth')}catch(e){}if(await fromLink())return;cloudSay(auth?'busy':'');syncNow()}
 
 /* ---------- start ---------- */
 (async()=>{
