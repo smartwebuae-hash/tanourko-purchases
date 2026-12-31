@@ -105,6 +105,7 @@ td.num{direction:ltr;text-align:left}
   padding:14px 28px;font-size:1.05rem;border-radius:999px;box-shadow:0 8px 24px rgba(228,87,15,.35);z-index:20}
 
 /* modal */
+.cardbox{background:#F0F0F0;border-bottom:1px solid #C4C4C4;padding:12px}.cardbox h3{margin:0 0 8px;font-size:1.05rem}.cardbox h3 small{font-weight:400;color:#555;margin-inline-start:6px}.cardgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;max-width:760px}.cardgrid label{display:block;font-size:.9rem;min-width:0}.cardgrid .w{grid-column:1/-1}.cardacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ai-pick{width:auto;min-width:0;max-width:170px;background:#fff}
 .cloud{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:8px 14px;border-radius:12px;font-size:.92rem;background:#e9f5ec;border:1px solid #b9dcc3}
 .cloud[hidden]{display:none}.cloud.warn,.cloud.login{background:#fff3cd;border-color:#ecd58a}.cloud.busy{background:#eef3fb;border-color:#c5d5ee}.cloud-b{display:flex;gap:8px}
@@ -848,7 +849,7 @@ function ameenWindow(){
     <select id="amPick" aria-label="اختر فاتورة">${amDraft?'<option value="">فاتورة جديدة</option>':''}${L.map(s=>`<option value="${esc(s.id)}" ${!amDraft&&s.id===x.id?'selected':''}>${s.ameen?'✅ ':''}${dmy(s.date)} · ${esc(s.supplier)} · ${r2(s.total)}</option>`).join('')}</select>
     <button type="button" class="am-b" data-amgo="${amDraft?0:at+1}" ${(amDraft?L.length:at>=0&&at<L.length-1)?'':'disabled'}>الأقدم</button>
     <button type="button" class="am-b" data-ampend="1" aria-pressed="${amPend}">${amPend?'عرض كل الفواتير':`غير المنقولة فقط (${pend})`}</button>
-    <button type="button" class="am-b go" data-amshot="1" ${amRun?'disabled':''}>📷 ${sell?'صوّر تقرير المبيعات':'صوّر فاتورة'}</button>${autoMode==='gemini'&&auth?aiPick():''}<button type="button" class="am-b" data-amnew="1">جديد</button></div>${amStat()}
+    <button type="button" class="am-b go" data-amshot="1" ${amRun?'disabled':''}>📷 ${sell?'صوّر تقرير المبيعات':'صوّر فاتورة'}</button>${autoMode==='gemini'&&auth?aiPick():''}<button type="button" class="am-b" data-amnew="1">جديد</button>${sell?'':'<button type="button" class="am-b" data-amcard="sups">＋ مورد</button>'}<button type="button" class="am-b" data-amcard="items">＋ مادة</button></div>${amStat()}
   <div class="am-head">${lab('supplier','العميل')}<div class="w3">${inp('supplier',h.supplier,`list="${sell?'cusList':'supList'}" ${supOk?'':'style="background:#FFF0A3"'}`)}</div>${lab('store','المستودع')}${inp('store',h.store)}
     ${lab('cur','العملة')}${inp('cur',h.cur,'readonly')}${lab('rate','التعادل')}<div class="am-2"><input class="am-f" value="1.00000" readonly aria-label="التعادل"><input class="am-f" value="1.00000" readonly aria-label="التعادل الثاني"></div>${lab('acct','حساب العميل')}${inp('acct',h.acct)}
     ${lab('date','التاريخ')}<input class="am-f" type="date" data-amf="date" value="${x.date}" aria-label="التاريخ">${lab('pay','الدفع')}<select class="am-f" data-amf="pay" aria-label="الدفع">${PAYS.map(p=>`<option value="${p}" ${x.pay===p?'selected':''}>${p==='آجل'?'آجل':'نقداً ('+p+')'}</option>`).join('')}</select><span></span><span></span>
@@ -898,7 +899,7 @@ function amEdit(x,el){
   if(nw)x.items.push(it);
 }
 // Redraw after an edit without losing the cell the user moved to.
-function amRedraw(){const a=document.activeElement,k=a&&(a.dataset.amc?`[data-amc="${a.dataset.amc}"]`:a.dataset.amf?`[data-amf="${a.dataset.amf}"]`:a.dataset.card?`[data-card="${a.dataset.card}"]`:''),sc=$$('.am-scroll').map(e=>e.scrollLeft);render();$$('.am-scroll').forEach((e,i)=>e.scrollLeft=sc[i]||0);const e=k&&$(k);if(e){e.focus({preventScroll:true});if(e.select&&e.type!=='date')e.select()}}
+function amRedraw(){const a=document.activeElement,k=a&&(a.dataset.amc?`[data-amc="${a.dataset.amc}"]`:a.dataset.amf?`[data-amf="${a.dataset.amf}"]`:a.dataset.card?`[data-card="${a.dataset.card}"]`:a.dataset.cf?`[data-cf="${a.dataset.cf}"]`:''),sc=$$('.am-scroll').map(e=>e.scrollLeft);render();$$('.am-scroll').forEach((e,i)=>e.scrollLeft=sc[i]||0);const e=k&&$(k);if(e){e.focus({preventScroll:true});if(e.select&&e.type!=='date')e.select()}}
 $('#content').addEventListener('change',async e=>{const el=e.target;
   if(el.id==='amPick'){amDraft=null;amId=el.value;render();return}
   if(el.id==='amCols'){amCols=+el.value;lsSet('tp-cols',amCols);return}
@@ -906,16 +907,17 @@ $('#content').addEventListener('change',async e=>{const el=e.target;
   if(el.id==='cardQ'){cardQ=el.value.trim();render();return}
   if(el.dataset.card){cardEdit(el);setTimeout(amRedraw,0);return}
   if(!el.dataset.amf&&!el.dataset.amc)return;const x=amCur();amEdit(x,el);const p=amSave(x);setTimeout(amRedraw,0);await p});
-$('#content').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.dataset||!(e.target.dataset.amc||e.target.dataset.amf||e.target.dataset.card))return;e.preventDefault();
+$('#content').addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset.cf;if(f)cardF[amKind].v[f]=e.target.value});
+$('#content').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.dataset||!(e.target.dataset.amc||e.target.dataset.amf||e.target.dataset.card||e.target.dataset.cf))return;e.preventDefault();
   const all=$$('#amWin input:not([readonly]),#amWin select.am-f'),n=all[all.indexOf(e.target)+1];if(n)n.focus();else e.target.blur()});
 $('#content').addEventListener('click',async e=>{
   const ro=e.target.closest('input[readonly][data-amc]');if(ro){const f=$(`[data-amc="${amItems(amCur()).length}:name"]`);if(f)f.focus();return}
   const nav=e.target.closest('[data-amkind]');if(nav){amGo(nav.dataset.amkind);cardQ='';render();return}
   const b=e.target.closest('#amWin button');if(!b||b.disabled)return;const d=b.dataset;
   if(d.amshot){if(aiReady()){$('#amFile').click()}return}
-  if(CARDS[amKind])return cardClick(d);
+  if(CARDS[amKind])return cardClick(d);if(d.amcard)return cardFromInvoice(d.amcard);
   const x=amCur();
-  if(e.target.closest('#amSteps')){openSteps();return}
+  if(e.target.closest('#amSteps')){openInvoiceSteps();return}
   const cp=async(t,m)=>{if(!t){toast('هذه الخانة فارغة');return}toast(await copyText(t)?m:'تعذّر النسخ')},line=l=>l.slice(0,amCols).join('\t');
   if(d.amcopy==='grid'){const g=amGrid(x);await cp(g.map(line).join('\r\n'),`✅ نُسخ ${g.length} سطر للصقها في إكسل`)}
   else if(d.amcopy)await cp(amHead(x)[d.amcopy],'✅ نُسخ: '+amHead(x)[d.amcopy]);
@@ -952,20 +954,52 @@ function mergeCards(k,rows,over){const C=CARDS[k],L=C.get();let add=0,upd=0;
 function cardRows(){const C=CARDS[amKind],q=normTxt(cardQ);return C.get().filter(m=>(!cardOnly||m.nw)&&(!q||C.cols.some(c=>normTxt(m[c[0]]).includes(q)))).sort((a,b)=>(b.nw?1:0)-(a.nw?1:0))}
 function cardWindow(){const C=CARDS[amKind],all=C.get(),L=cardRows(),nw=all.filter(m=>m.nw).length;
   const row=(m,i,no)=>`<tr><td class="no"><button type="button" ${i==='new'?'tabindex="-1"':`data-cardrow="${i}" title="نسخ السطر"`}>${no}</button></td>${C.cols.map(c=>`<td class="${m.nw&&c[0]===C.key?'look':''}"><input data-card="${i}:${c[0]}" aria-label="${c[1]} ${no}" value="${esc(m[c[0]]||'')}" ${c[0]==='u'?'list="unitList"':''} ${i==='new'&&c[0]===C.key?`placeholder="اكتب ${C.one} الجديد${amKind==='items'?'ة':''}"`:''}></td>`).join('')}
-    <td style="white-space:nowrap">${i==='new'?'':`<button type="button" class="am-b" data-cardnw="${i}">${m.nw?'⏳ لم يُضف في الأمين':'✅ في الأمين'}</button> <button type="button" class="irm" data-carddel="${i}" aria-label="حذف ${esc(m[C.key])}">${cardSure===m?'تأكيد الحذف':'✕'}</button>`}</td></tr>`;
+    <td style="white-space:nowrap">${i==='new'?'':`<button type="button" class="am-b" data-cardnw="${i}">${m.nw?'⏳ لم يُضف في الأمين':'✅ في الأمين'}</button> <button type="button" class="am-b" data-cardopen="${i}">البطاقة</button> <button type="button" class="irm" data-carddel="${i}" aria-label="حذف ${esc(m[C.key])}">${cardSure===m?'تأكيد الحذف':'✕'}</button>`}</td></tr>`;
   return `<section class="am" id="amWin" data-kind="${amKind}"><div class="am-title no-print"><b>${C.title} (${all.length})</b>
     <button type="button" class="am-b go" data-amshot="1" ${amRun?'disabled':''}>📷 ${C.shot}</button>${autoMode==='gemini'&&auth?aiPick():''}<button type="button" class="am-b" data-cardpaste="1">📥 لصق قائمة</button>
-    <button type="button" class="am-b" data-cardcopy="1" ${nw?'':'disabled'}>📋 نسخ الجديد (${nw})</button><button type="button" class="am-b" data-cardonly="1" aria-pressed="${cardOnly}">${cardOnly?'عرض الكل':'الجديد فقط'}</button></div>${amStat()}
+    <button type="button" class="am-b" data-cardcopy="1" ${nw?'':'disabled'}>📋 نسخ الجديد (${nw})</button><button type="button" class="am-b" data-cardonly="1" aria-pressed="${cardOnly}">${cardOnly?'عرض الكل':'الجديد فقط'}</button></div>${amStat()}${cardForm()}
     <div class="am-foot no-print"><input type="search" id="cardQ" class="am-f" style="max-width:360px" placeholder="ابحث بالاسم أو الرمز" aria-label="بحث" value="${esc(cardQ)}"></div>
     <div class="am-scroll"><table class="am-grid"><thead><tr><th></th>${C.cols.map((c,i)=>`<th style="${c[0]===C.key||c[0]==='en'?'width:'+(amKind==='items'?34:25)+'%':''}"><button type="button" data-cardcol="${i}" title="نسخ العمود">${c[1]}</button></th>`).join('')}<th></th></tr></thead><tbody>${row(cardNew,'new','＋')}${L.slice(0,300).map(m=>row(m,all.indexOf(m),all.indexOf(m)+1)).join('')}</tbody></table></div></section>
     <p class="hint no-print">${L.length>300?'يظهر أول 300 سطر، استخدم البحث للباقي. ':''}${amKind==='items'?'صوّر قائمة المواد من شاشة الأمين، أو قائمة أسعار، أو المنتج نفسه.':'صوّر قائمة الموردين من شاشة الأمين، أو رأس فاتورة المورد، أو بطاقته.'} اضغط على رقم السطر أو عنوان العمود لنسخه. ${auth?'':'القائمة محفوظة على هذا الجهاز فقط.'}</p>`}
+/* One card at a time, laid out like Al-Ameen's own card: [field, label, tab in Al-Ameen, wide]. */
+const CARD_FORM={
+  sups:{title:'بطاقة مورد',f:[['ar','الاسم','عام',1],['en','الاسم اللاتيني','عام',1],['a','العنوان','العنوان',1],['t','الهاتف','اتصال'],['x','الرقم الضريبي','الضرائب']],end:'انتهت البطاقة. راجع تبويب «حسابات» في الأمين ثم اضغط «إضافة».'},
+  items:{title:'بطاقة مادة',f:[['c','رمز المادة','بطاقة المادة'],['u','الوحدة','بطاقة المادة'],['n','اسم المادة','بطاقة المادة',1],['b','الباركود','بطاقة المادة'],['g','المجموعة','بطاقة المادة']],end:'انتهت البطاقة. راجعها في الأمين ثم اضغط «إضافة».'}};
+const cardF={items:{k:'',v:{}},sups:{k:'',v:{}}}; // k: name of the saved card being shown, empty for a new one
+function cardAt(kind){const k=normTxt(cardF[kind].k);return k?CARDS[kind].get().findIndex(m=>normTxt(m[CARDS[kind].key])===k):-1}
+function cardShow(kind,m,saved){cardF[kind]={k:saved?m[CARDS[kind].key]:'',v:{...m}}}
+function cardForm(){const kind=amKind,F=CARD_FORM[kind],v=cardF[kind].v,at=cardAt(kind),m=at<0?null:CARDS[kind].get()[at];
+  return `<div class="cardbox" id="cardBox"><h3>${F.title} ${m?`<small>${m.nw?'⏳ لم تُضف في الأمين بعد':'✅ موجودة في الأمين'}</small>`:'<small>جديدة</small>'}</h3><div class="cardgrid">${F.f.map(f=>`<label class="${f[3]?'w':''}">${f[1]}${f[0]===CARDS[kind].key?' *':''}<input class="am-f" data-cf="${f[0]}" value="${esc(v[f[0]]||'')}" autocomplete="off" ${f[0]==='u'?'list="unitList"':''} ${f[0]==='x'||f[0]==='t'||f[0]==='b'?'inputmode="numeric" dir="ltr"':f[0]==='en'?'dir="ltr"':''}></label>`).join('')}</div>
+    <div class="cardacts"><button type="button" class="am-b done" data-cfsave="1">${m?'💾 حفظ التعديل':'➕ إضافة'}</button><button type="button" class="am-b go" data-cfstep="1">▶️ النقل إلى الأمين خانة خانة</button>${m&&m.nw?'<button type="button" class="am-b" data-cfdone="1">✅ أضفتها في الأمين</button>':''}<button type="button" class="am-b" data-cfnew="1">جديد</button></div></div>`}
+// Returns true when the card is stored.
+function cardSave(kind){const C=CARDS[kind],L=C.get(),v={},at=cardAt(kind);CARD_FORM[kind].f.forEach(f=>v[f[0]]=String(cardF[kind].v[f[0]]||'').trim());if(v.x)v.x=toDigits(v.x).replace(/\D/g,'');if(v.c)v.c=toDigits(v.c);
+  const name=v[C.key];if(!name){toast(kind==='items'?'اكتب اسم المادة':'اكتب اسم المورد');const e=$(`[data-cf="${C.key}"]`);if(e)e.focus();return false}
+  if(L.some((m,i)=>i!==at&&normTxt(m[C.key])===normTxt(name))){toast('هذا الاسم موجود من قبل في القائمة');return false}
+  const same=kind==='items'&&v.c&&L.find((m,i)=>i!==at&&m.c===v.c);if(same){toast(`الرمز ${v.c} مستخدم للمادة: ${same.n}`);return false}
+  if(at<0)mergeCards(kind,[{...v,nw:true}]);
+  else{const was=L[at][C.key];Object.assign(L[at],v);if(kind==='items'&&was!==name){for(const k in NAMES)if(normTxt(NAMES[k])===normTxt(was))NAMES[k]=name;lsSet('tp-names',NAMES)}saveCards(kind)}
+  cardF[kind]={k:name,v};toast(v.x&&v.x.length!==15?'✅ حُفظت. انتبه: الرقم الضريبي في الإمارات 15 رقمًا.':'✅ حُفظت');return true}
+function toDigits(s){return String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
+function cardClickForm(d){const kind=amKind,C=CARDS[kind];
+  if(d.cfsave){if(cardSave(kind))render();return true}
+  if(d.cfnew){cardF[kind]={k:'',v:{}};render();const e=$(`[data-cf="${C.key}"]`);if(e)e.focus();return true}
+  if(d.cfdone){const m=C.get()[cardAt(kind)];if(m){delete m.nw;saveCards(kind);render()}return true}
+  if(d.cardopen){const m=C.get()[d.cardopen];cardShow(kind,m,true);render();$('#cardBox').scrollIntoView({block:'center'});return true}
+  if(d.cfstep){if(!cardSave(kind))return true;const v={...cardF[kind].v},F=CARD_FORM[kind];render();
+    openSteps(()=>F.f.filter(f=>v[f[0]]).map(f=>({g:f[2],n:f[1],v:v[f[0]]})),()=>F.end);return true}
+  return false}
+// Opens a new card from the invoice, filled with the supplier or material Al-Ameen does not have yet.
+function cardFromInvoice(kind){const x=amCur();let v={};
+  if(kind==='sups'){if(x.supplier&&!SUPPLIERS.some(s=>normTxt(s.ar)===normTxt(x.supplier)))v={ar:x.supplier}}
+  else{const i=amItems(x).find(i=>i.name&&!matBy.has(normTxt(amName(x,i).name)));if(i)v={n:amName(x,i).name,u:i.unit||''}}
+  amGo(kind);cardQ='';cardF[kind]={k:'',v};render();const e=$(`[data-cf="${CARDS[kind].key}"]`);if(e)e.focus()}
 function cardEdit(el){const [i,f]=el.dataset.card.split(':'),C=CARDS[amKind],L=C.get(),v=el.value.trim(),m=i==='new'?cardNew:L[i];
   if(f===C.key&&v&&L.some(z=>z!==m&&normTxt(z[f])===normTxt(v))){toast('هذا الاسم موجود من قبل');return}
   if(f===C.key&&!v&&i!=='new'){toast('الاسم مطلوب. للحذف اضغط ✕');return}
   const was=m[f];m[f]=f==='x'?v.replace(/\D/g,''):v;
   if(i==='new'){if(m[C.key]){mergeCards(amKind,[{...m,nw:true}]);cardNew={};toast('✅ أُضيف')}return}
   if(f==='n')for(const k in NAMES)if(normTxt(NAMES[k])===normTxt(was))NAMES[k]=v;if(f==='n')lsSet('tp-names',NAMES);saveCards(amKind)}
-async function cardClick(d){const C=CARDS[amKind],L=C.get(),line=m=>C.cols.map(c=>m[c[0]]||'').join('\t'),cp=async(t,m)=>toast(await copyText(t)?m:'تعذّر النسخ');
+async function cardClick(d){if(cardClickForm(d))return;const C=CARDS[amKind],L=C.get(),line=m=>C.cols.map(c=>m[c[0]]||'').join('\t'),cp=async(t,m)=>toast(await copyText(t)?m:'تعذّر النسخ');
   if(d.cardrow)await cp(line(L[d.cardrow]),'✅ نُسخ السطر');
   else if(d.cardcol){const c=C.cols[d.cardcol],a=cardRows();await cp(a.map(m=>m[c[0]]||'').join('\r\n'),`✅ نُسخ عمود ${c[1]}`)}
   else if(d.cardcopy){const a=L.filter(m=>m.nw);await cp(a.map(line).join('\r\n'),`✅ نُسخ ${a.length} سطر`)}
@@ -1030,14 +1064,16 @@ function stepList(x){const h=amHead(x),s=[['العميل',h.supplier],['التا
     if(r[0])s.push({g,n:'المادة',v:String(r[0]),warn:!matBy.has(normTxt(m.name))||m.name===HALL_ITEM&&!MATS.length});
     if(r[1]&&!(m.unit&&normTxt(m.unit)===normTxt(r[1])))s.push({g,n:'الوحدة',v:String(r[1])});
     s.push({g,n:'الكمية',v:String(r[2])},{g,n:'الإفرادي',v:String(r[3])})});return s}
-async function openSteps(){const x=amCur(),id=x.id;let w;if(stepWin&&!stepWin.closed)stepWin.close();
+function openInvoiceSteps(){const x=amCur(),id=x.id,cur=()=>list.find(s=>s.id===id)||sales.find(s=>s.id===id)||x;
+  return openSteps(()=>stepList(cur()),()=>`انتهت الفاتورة. قارن النهائي في الأمين مع ${amSums(cur()).net} قبل الحفظ.`)}
+async function openSteps(steps,end){let w;if(stepWin&&!stepWin.closed)stepWin.close();
   try{w=window.documentPictureInPicture?await documentPictureInPicture.requestWindow({width:340,height:460}):window.open('','tpSteps','width=340,height=460')}catch(e){w=window.open('','tpSteps','width=340,height=460')}
   if(!w){toast('المتصفح منع النافذة الصغيرة. اسمح بالنوافذ المنبثقة لهذا الموقع.');return}
   stepWin=w;const d=w.document;let at=-1,fail=false;d.title='النقل إلى الأمين';d.documentElement.lang='ar';d.documentElement.dir='rtl';
   d.head.innerHTML='<meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px Tahoma,Arial,sans-serif;color:#1c1c1c;background:#fff;height:100vh;display:flex;flex-direction:column;gap:8px}button{font:inherit;cursor:pointer;border:1px solid #bbb;border-radius:6px;background:#fff;padding:8px}#go{background:#1F4E9B;border-color:#1F4E9B;color:#fff;font-weight:700;font-size:17px;padding:13px}#now{background:#E9F4EC;border:1px solid #A9D3B5;border-radius:6px;padding:8px;min-height:66px}#now b{display:block;font-size:18px;overflow-wrap:anywhere}#now.warn{background:#FFF0A3;border-color:#D9BF45}#now.bad{background:#FFC9C9;border-color:#D88}#all{flex:1;overflow:auto;border:1px solid #ddd;border-radius:6px}#all button{display:flex;gap:8px;width:100%;border:0;border-bottom:1px solid #eee;border-radius:0;text-align:start;padding:6px 8px;font-size:13px}#all span:first-child{color:#666;flex:0 0 108px}#all button.did{color:#888}#all button.on{background:#DCE8FA;font-weight:700}#all button:focus-visible,#go:focus-visible{outline:3px solid #F0A030;outline-offset:-3px}small{color:#444}</style>';
-  const draw=()=>{const cur=pool().find(s=>s.id===id)||list.find(s=>s.id===id)||sales.find(s=>s.id===id)||x,S=stepList(cur),t=amSums(cur),c=S[at],nx=S[at+1];
+  const draw=()=>{const S=steps(),c=S[at],nx=S[at+1];
     d.body.innerHTML=`<button id="go" type="button">${nx?`📋 انسخ ${nx.n}${nx.g===(c&&c.g)?'':' · '+nx.g}`:'↺ من البداية'}</button>
-      <div id="now" role="status" class="${fail?'bad':c&&c.warn?'warn':''}">${!c?'اضغط الزر الأزرق، ثم اضغط الخانة في الأمين، ثم Ctrl+V ثم Enter.':fail?'لم يُنسخ. اضغط السطر من القائمة مرة ثانية.':`نُسخ. الصقه في: ${c.n} · ${c.g}<b>${esc(c.v)}</b>${c.warn?'<small>إذا لم يجده الأمين، اكتب كلمة واحدة من الاسم في نافذة الاختيار.</small>':''}${nx?'':`<small>انتهت الفاتورة. قارن النهائي في الأمين مع ${t.net} قبل الحفظ.</small>`}`}</div>
+      <div id="now" role="status" class="${fail?'bad':c&&c.warn?'warn':''}">${!c?'اضغط الزر الأزرق، ثم اضغط الخانة في الأمين، ثم Ctrl+V ثم Enter.':fail?'لم يُنسخ. اضغط السطر من القائمة مرة ثانية.':`نُسخ. الصقه في: ${c.n} · ${c.g}<b>${esc(c.v)}</b>${c.warn?'<small>إذا لم يجده الأمين، اكتب كلمة واحدة من الاسم في نافذة الاختيار.</small>':''}${nx?'':`<small>${esc(end())}</small>`}`}</div>
       <div id="all">${S.map((s,i)=>`<button type="button" data-i="${i}" class="${i===at?'on':i<at?'did':''}"><span>${s.g} · ${s.n}</span><span>${esc(s.v)}</span></button>`).join('')}</div>`;
     const run=async i=>{at=i;fail=i>=0&&!await copyText(S[i].v,w);draw();const on=d.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})};
     d.getElementById('go').onclick=()=>run(nx?at+1:-1);d.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>run(+b.dataset.i))};
