@@ -934,11 +934,16 @@ $('#content').addEventListener('click',async e=>{
       const sp=SUPPLIERS.find(s=>s.ar===x.supplier);if(sp&&!sp.x&&x.trn&&!SUPPLIERS.some(s=>s.x===x.trn)){sp.x=x.trn;saveCards('sups')}}
     await amSave(x);if(x.ameen){const nx=L.slice(i+1).find(s=>!s.ameen)||L.find(s=>!s.ameen);if(nx)amId=nx.id}render();toast(x.ameen?'✅ سُجّلت أنها نُقلت، وهذه الفاتورة التالية':'رجعت إلى غير المنقولة')}
 });
-function parseMats(t){const m=new Map(),dig=v=>/^[\d٠-٩]+$/.test(v);t.split(/\r?\n/).forEach(l=>{const p=l.split('\t').map(v=>v.trim());if(p.length>2&&dig(p[0])&&dig(p[1]))p.shift();const c=p.length>1&&dig(p[0])?p.shift().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)):'';const [n,u='']=p[0]===''&&p.length>1?p.slice(1):p;if(n&&!/^(#|الرمز|رمز المادة|المادة|اسم المادة|الاسم)$/.test(n))m.set(normTxt(n),{c,n,u})});return [...m.values()]}
+// A header row decides the columns; without one the order is code, name, (Latin name,) unit.
+const PASTE_HEAD=[['b',/باركود/],['en',/لاتيني|انجليزي|إنجليزي/],['c',/رمز/],['u',/وحدة|الوحده/],['g',/مجموعة/],['t',/هاتف|جوال|موبايل/],['x',/ضريبي/],['a',/عنوان/],['n',/^(ال)?(اسم|مادة|مورد)/]];
+function parseMats(t){const m=new Map(),dig=v=>/^[\d٠-٩]+$/.test(v);let H=null;t.split(/\r?\n/).forEach(l=>{const p=l.split('\t').map(v=>v.trim());
+  if(!H&&!m.size&&p.length>1){const h=p.map(v=>(PASTE_HEAD.find(z=>z[1].test(v))||[''])[0]);if(h.includes('n')&&h.filter(Boolean).length>1&&!p.some(dig)){H=h;return}}
+  if(H){const o={c:'',n:'',u:''};H.forEach((k,i)=>{if(k&&p[i]&&!o[k])o[k]=p[i]});if(o.n)m.set(normTxt(o.n),o);return}
+  if(p.length>2&&dig(p[0])&&dig(p[1]))p.shift();const c=p.length>1&&dig(p[0])?p.shift().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)):'';const z=p[0]===''&&p.length>1?p.slice(1):p,lat=z.length>2&&z[2]&&(!z[1]||/[A-Za-z]{3}/.test(z[1])),n=z[0],u=(lat?z[2]:z[1])||'',en=lat?z[1]:'';if(n&&!/^(#|الرمز|رمز المادة|المادة|اسم المادة|الاسم)$/.test(n))m.set(normTxt(n),{c,n,u,en})});return [...m.values()]}
 
 /* ---------- materials and suppliers: same grid, filled by photo, paste or hand ---------- */
 const CARDS={
-  items:{title:'المواد',key:'n',one:'المادة',cols:[['c','رمز المادة'],['n','اسم المادة'],['u','الوحدة'],['b','الباركود'],['g','المجموعة']],get:()=>MATS,shot:'صوّر المواد',
+  items:{title:'المواد',key:'n',one:'المادة',cols:[['c','رمز المادة'],['n','اسم المادة'],['en','الاسم اللاتيني'],['u','الوحدة'],['b','الباركود'],['g','المجموعة']],get:()=>MATS,shot:'صوّر المواد',
     hint:'الصق من الأمين أو Excel: رمز المادة، ثم اسمها، ثم وحدتها. الرمز والوحدة اختياريان. لا يُحذف شيء محفوظ.'},
   sups:{title:'الموردون',key:'ar',one:'المورد',cols:[['c','الرمز'],['ar','الاسم'],['en','الاسم اللاتيني'],['t','الهاتف'],['x','الرقم الضريبي'],['a','العنوان']],get:()=>SUPPLIERS,shot:'صوّر المورد',
     hint:'الصق من الأمين أو Excel: رمز المورد، ثم اسمه، ثم اسمه اللاتيني إن وُجد. لا يُحذف شيء محفوظ.'}};
@@ -959,12 +964,12 @@ function cardWindow(){const C=CARDS[amKind],all=C.get(),L=cardRows(),nw=all.filt
     <button type="button" class="am-b go" data-amshot="1" ${amRun?'disabled':''}>📷 ${C.shot}</button>${autoMode==='gemini'&&auth?aiPick():''}<button type="button" class="am-b" data-cardpaste="1">📥 لصق قائمة</button>
     <button type="button" class="am-b" data-cardcopy="1" ${nw?'':'disabled'}>📋 نسخ الجديد (${nw})</button><button type="button" class="am-b" data-cardonly="1" aria-pressed="${cardOnly}">${cardOnly?'عرض الكل':'الجديد فقط'}</button></div>${amStat()}${cardForm()}
     <div class="am-foot no-print"><input type="search" id="cardQ" class="am-f" style="max-width:360px" placeholder="ابحث بالاسم أو الرمز" aria-label="بحث" value="${esc(cardQ)}"></div>
-    <div class="am-scroll"><table class="am-grid"><thead><tr><th></th>${C.cols.map((c,i)=>`<th style="${c[0]===C.key||c[0]==='en'?'width:'+(amKind==='items'?34:25)+'%':''}"><button type="button" data-cardcol="${i}" title="نسخ العمود">${c[1]}</button></th>`).join('')}<th></th></tr></thead><tbody>${row(cardNew,'new','＋')}${L.slice(0,300).map(m=>row(m,all.indexOf(m),all.indexOf(m)+1)).join('')}</tbody></table></div></section>
+    <div class="am-scroll"><table class="am-grid"><thead><tr><th></th>${C.cols.map((c,i)=>`<th style="${c[0]===C.key||c[0]==='en'?'width:'+(amKind==='items'?c[0]==='en'?20:30:25)+'%':''}"><button type="button" data-cardcol="${i}" title="نسخ العمود">${c[1]}</button></th>`).join('')}<th></th></tr></thead><tbody>${row(cardNew,'new','＋')}${L.slice(0,300).map(m=>row(m,all.indexOf(m),all.indexOf(m)+1)).join('')}</tbody></table></div></section>
     <p class="hint no-print">${L.length>300?'يظهر أول 300 سطر، استخدم البحث للباقي. ':''}${amKind==='items'?'صوّر قائمة المواد من شاشة الأمين، أو قائمة أسعار، أو المنتج نفسه.':'صوّر قائمة الموردين من شاشة الأمين، أو رأس فاتورة المورد، أو بطاقته.'} اضغط على رقم السطر أو عنوان العمود لنسخه. ${auth?'':'القائمة محفوظة على هذا الجهاز فقط.'}</p>`}
 /* One card at a time, laid out like Al-Ameen's own card: [field, label, tab in Al-Ameen, wide]. */
 const CARD_FORM={
   sups:{title:'بطاقة مورد',f:[['ar','الاسم','عام',1],['en','الاسم اللاتيني','عام',1],['a','العنوان','العنوان',1],['t','الهاتف','اتصال'],['x','الرقم الضريبي','الضرائب']],end:'انتهت البطاقة. راجع تبويب «حسابات» في الأمين ثم اضغط «إضافة».'},
-  items:{title:'بطاقة مادة',f:[['c','رمز المادة','بطاقة المادة'],['u','الوحدة','بطاقة المادة'],['n','اسم المادة','بطاقة المادة',1],['b','الباركود','بطاقة المادة'],['g','المجموعة','بطاقة المادة']],end:'انتهت البطاقة. راجعها في الأمين ثم اضغط «إضافة».'}};
+  items:{title:'بطاقة مادة',f:[['c','رمز المادة','أعلى البطاقة'],['n','اسم المادة','أعلى البطاقة',1],['en','الاسم اللاتيني','أعلى البطاقة',1],['g','المجموعة','عام'],['u','الوحدة','وحدات'],['b','الباركود','وحدات']],end:'انتهت البطاقة. راجع تبويبي «وحدات» و«الضرائب» في الأمين ثم اضغط «إضافة».'}};
 const cardF={items:{k:'',v:{}},sups:{k:'',v:{}}}; // k: name of the saved card being shown, empty for a new one
 function cardAt(kind){const k=normTxt(cardF[kind].k);return k?CARDS[kind].get().findIndex(m=>normTxt(m[CARDS[kind].key])===k):-1}
 function cardShow(kind,m,saved){cardF[kind]={k:saved?m[CARDS[kind].key]:'',v:{...m}}}
@@ -978,7 +983,11 @@ function cardSave(kind){const C=CARDS[kind],L=C.get(),v={},at=cardAt(kind);CARD_
   const same=kind==='items'&&v.c&&L.find((m,i)=>i!==at&&m.c===v.c);if(same){toast(`الرمز ${v.c} مستخدم للمادة: ${same.n}`);return false}
   if(at<0)mergeCards(kind,[{...v,nw:true}]);
   else{const was=L[at][C.key];Object.assign(L[at],v);if(kind==='items'&&was!==name){for(const k in NAMES)if(normTxt(NAMES[k])===normTxt(was))NAMES[k]=name;lsSet('tp-names',NAMES)}saveCards(kind)}
-  cardF[kind]={k:name,v};toast(v.x&&v.x.length!==15?'✅ حُفظت. انتبه: الرقم الضريبي في الإمارات 15 رقمًا.':'✅ حُفظت');return true}
+  // The invoice line that opened this card now points to the name used in Al-Ameen.
+  const link=cardF[kind].link;if(link&&!link.endsWith('|'+normTxt(name))){NAMES[link]=name;lsSet('tp-names',NAMES)}
+  cardF[kind]={k:name,v,link};toast(v.x&&v.x.length!==15?'✅ حُفظت. انتبه: الرقم الضريبي في الإمارات 15 رقمًا.':'✅ حُفظت');return true}
+// "حليب طازج Fresh Milk" -> Arabic name and Latin name.
+function splitName(n){let m=/^([^A-Za-z]*[ء-ي][^A-Za-z]*?)\s+([A-Za-z][^ء-ي]*)$/.exec(n);if(m)return {n:m[1].trim(),en:m[2].trim()};m=/^([A-Za-z][^ء-ي]*?)\s+([ء-ي][^A-Za-z]*)$/.exec(n);return m?{n:m[2].trim(),en:m[1].trim()}:null}
 function toDigits(s){return String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
 function cardClickForm(d){const kind=amKind,C=CARDS[kind];
   if(d.cfsave){if(cardSave(kind))render();return true}
@@ -989,10 +998,10 @@ function cardClickForm(d){const kind=amKind,C=CARDS[kind];
     openSteps(()=>F.f.filter(f=>v[f[0]]).map(f=>({g:f[2],n:f[1],v:v[f[0]]})),()=>F.end);return true}
   return false}
 // Opens a new card from the invoice, filled with the supplier or material Al-Ameen does not have yet.
-function cardFromInvoice(kind){const x=amCur();let v={};
+function cardFromInvoice(kind){const x=amCur();let v={},link='';
   if(kind==='sups'){if(x.supplier&&!SUPPLIERS.some(s=>normTxt(s.ar)===normTxt(x.supplier)))v={ar:x.supplier}}
-  else{const i=amItems(x).find(i=>i.name&&!matBy.has(normTxt(amName(x,i).name)));if(i)v={n:amName(x,i).name,u:i.unit||''}}
-  amGo(kind);cardQ='';cardF[kind]={k:'',v};render();const e=$(`[data-cf="${CARDS[kind].key}"]`);if(e)e.focus()}
+  else{const i=amItems(x).find(i=>i.name&&!matBy.has(normTxt(amName(x,i).name)));if(i){const n=amName(x,i).name,t=n===i.name&&splitName(n);v={...(t||{n}),u:i.unit||''};link=nameKey(x,i)}}
+  amGo(kind);cardQ='';cardF[kind]={k:'',v,link};render();const e=$(`[data-cf="${CARDS[kind].key}"]`);if(e)e.focus()}
 function cardEdit(el){const [i,f]=el.dataset.card.split(':'),C=CARDS[amKind],L=C.get(),v=el.value.trim(),m=i==='new'?cardNew:L[i];
   if(f===C.key&&v&&L.some(z=>z!==m&&normTxt(z[f])===normTxt(v))){toast('هذا الاسم موجود من قبل');return}
   if(f===C.key&&!v&&i!=='new'){toast('الاسم مطلوب. للحذف اضغط ✕');return}
@@ -1008,7 +1017,7 @@ async function cardClick(d){if(cardClickForm(d))return;const C=CARDS[amKind],L=C
   else if(d.carddel){const m=L[d.carddel];if(cardSure!==m)cardSure=m;else{cardSure=null;L.splice(+d.carddel,1);saveCards(amKind)}render()}
   else if(d.cardpaste){$('#matText').value='';$('#matHint').textContent=C.hint;$('#matStatus').textContent='';openModal('#matModal')}}
 $('#matSave').addEventListener('click',()=>{const a=parseMats($('#matText').value);if(!a.length){$('#matStatus').textContent='لا توجد أسطر صالحة.';return}
-  const z=mergeCards(amKind,amKind==='items'?a:a.map(m=>({c:m.c,ar:m.n,en:m.u})),true);render();$('#matStatus').textContent=`✅ أُضيف ${z.add}، وتحدّث ${z.upd}.`});
+  const z=mergeCards(amKind,amKind==='items'?a:a.map(m=>({...m,ar:m.n,en:m.en||m.u})),true);render();$('#matStatus').textContent=`✅ أُضيف ${z.add}، وتحدّث ${z.upd}.`});
 
 /* ---------- photo reading for the four tabs ---------- */
 function amSay(m,c){amMsg=m;amMsgC=c||'';const e=$('#amStat');if(e){e.textContent=m;e.className='am-stat '+amMsgC}}
